@@ -1,0 +1,16 @@
+name: Bug report
+description: Tell us what went wrong
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Companion version from About
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: What did you do, what happened and what did you expect?
+      description: Include Windows version and relevant hardware. Remove personal details from screenshots.
+    validations:
+      required: true

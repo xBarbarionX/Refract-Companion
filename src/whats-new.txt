@@ -1,0 +1,1 @@
+Download and run Refract-Companion.exe directly. Updates verify the signed executable before restarting. This release also supports the previous ZIP updater and removes personal build paths.

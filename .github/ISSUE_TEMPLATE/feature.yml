@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest an improvement to Companion
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you like to do?
+      description: Tell us where in the app this would help and how you imagine it working.
+    validations:
+      required: true

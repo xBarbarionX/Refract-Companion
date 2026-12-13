@@ -1,0 +1,72 @@
+name: Publish Windows release
+on:
+  push:
+    branches: ['publish/v*']
+    paths: [signature]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: companion-publish
+  cancel-in-progress: false
+jobs:
+  release:
+    permissions:
+      contents: write
+      actions: read
+    if: startsWith(github.ref, 'refs/heads/publish/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Authenticate the signed package and tag its source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.parents[0].sha')
+          [[ "$source" == "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" ]]
+          # Require CI on the exact parent, including its independent locked release build.
+          [[ "$(gh api "repos/$GH_REPO/actions/workflows/windows.yml/runs?head_sha=$source&event=push" --jq '.workflow_runs[0].conclusion')" == success ]]
+          fetch() {
+            curl --fail --silent --show-error --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' "$GITHUB_API_URL/repos/$GH_REPO/contents/$1?ref=$2" -o "$3"
+          }
+          fetch signature "$GITHUB_SHA" signature
+          IFS='|' read -r ver digest signature <<< "$(tr -d '\r' < signature)"
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.0$ ]]
+          v="${ver%.0}"
+          [[ "$GITHUB_REF_NAME" == "publish/v$v" ]]
+          fetch Cargo.toml "$source" Cargo.toml
+          tr -d '\r' < Cargo.toml | grep -Fx "version = \"$v\""
+          fetch Refract-Companion.exe "$GITHUB_SHA" Refract-Companion.exe
+          fetch src/release-public.xml "$source" key.xml
+          fetch .github/verify.ps1 "$source" verify.ps1
+          pwsh -NoProfile -File ./verify.ps1
+          fetch .github/privacy.py "$source" privacy.py
+          assets=(Refract-Companion.exe)
+          if [[ "$v" == 2.1.35 ]]; then
+            cp Refract-Companion.exe 'Refract Companion.exe'
+            zip -q Refract-Companion-x64.zip 'Refract Companion.exe'
+            assets+=(Refract-Companion-x64.zip)
+          fi
+          python3 privacy.py "${assets[@]}"
+          fetch src/whats-new.txt "$source" notes.md
+          printf '\n\n**Windows x64** · Download **Refract-Companion.exe** and launch it directly.\n\n<!-- refract-signature %s -->\n' "$(cat signature)" >> notes.md
+          if [[ "$v" == 2.1.35 ]]; then
+            printf '\nThe ZIP is only for automatic updates from v2.1.34. From older builds, exit completely and replace the executable once.\n' >> notes.md
+          fi
+          [[ "$source" == "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" ]]
+          gh release create "v$v" --target "$source" --title "Refract Companion v$v" --notes-file notes.md --latest "${assets[@]}"
+          mkdir downloaded
+          gh release download "v$v" -D downloaded
+          for file in "${assets[@]}"; do cmp "$file" "downloaded/$file"; done
+          [[ "$(find downloaded -type f | wc -l)" == "${#assets[@]}" ]]
+      - name: Remove only this completed staging branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="repos/$GH_REPO/git/refs/heads/$GITHUB_REF_NAME"
+          [[ "$(gh api "$ref" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          gh api --method DELETE "$ref"

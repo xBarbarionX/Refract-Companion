@@ -1,0 +1,48 @@
+name: Verify public downloads
+on:
+  workflow_run:
+    workflows: ["Publish Windows release"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-download:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test the real release reader and verify the published assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download"
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /platform:x64 /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.Web.Extensions.dll /resource:src\release-public.xml,release.xml /out:Reader.exe src\ReleaseReader.cs
+          if ($LASTEXITCODE) { throw 'Reader build failed' }
+          ./Reader.exe $root 0.0.0.0
+          if ($LASTEXITCODE) { throw 'Public release check failed' }
+          $version = (Get-Content release.txt -Raw).Split('|')[0]
+          Copy-Item src/release-public.xml key.xml
+          Copy-Item ready.bin Refract-Companion.exe
+          Copy-Item release.txt signature
+          $release = Invoke-RestMethod "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/latest"
+          $bridge = $version -eq '2.1.35.0'
+          if ($release.tag_name -cne "v$($version.Substring(0,$version.Length-2))") { throw 'Wrong tag' }
+          if ($release.assets.Count -ne (1+[int]$bridge)) { throw 'Unexpected asset count' }
+          & ./.github/verify.ps1
+          python .github/privacy.py Refract-Companion.exe
+          if ($LASTEXITCODE) { throw 'Privacy check failed' }
+          if ($bridge) {
+            Invoke-WebRequest "$root/Refract-Companion-x64.zip" -OutFile companion.zip
+            python .github/privacy.py companion.zip
+            if ($LASTEXITCODE) { throw 'Compatibility check failed' }
+            Expand-Archive companion.zip -DestinationPath extracted
+            if ((Get-FileHash 'extracted/Refract Companion.exe').Hash -ne (Get-FileHash ready.bin).Hash) { throw 'ZIP mismatch' }
+          }
+          ./Reader.exe $root $version
+          if ($LASTEXITCODE) { throw 'Current version check failed' }
+          Write-Host "Verified public downloads for $version"

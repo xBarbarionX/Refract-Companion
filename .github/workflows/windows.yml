@@ -1,0 +1,36 @@
+name: Windows checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Inspect source and credentials
+        run: python .github/privacy.py
+      - name: Build and test locked Windows release
+        shell: pwsh
+        run: |
+          . ./Build-Release.ps1
+          cargo test --release --locked
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          python .github/privacy.py target/release/refract-companion.exe
+      - name: Check redirect and cache policies
+        shell: pwsh
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:Tests /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.Web.Extensions.dll /out:RedirectTests.exe src\ReleaseReader.cs RedirectTests.cs
+          if ($LASTEXITCODE) { throw 'Test compilation failed' }
+          ./RedirectTests.exe
+
+      - name: Verify rollback after failed startup
+        shell: pwsh
+        run: ./Test-Recovery.ps1
