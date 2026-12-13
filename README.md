@@ -10,7 +10,7 @@ Independent community project. Refract Companion is not affiliated with the Refr
 
 ![Overview showing CPU, GPU, RAM and VRAM cards above four history graphs](docs/overview.png)
 
-*Dashboard with sample readings. Hardware support varies by PC.*
+*Live capture from v2.1.35 in compact mode. Select a graph for a closer look or export the sensor history as CSV. CPU temperature and package power were unavailable on this PC.*
 
 ## Get started
 
@@ -30,6 +30,8 @@ Open **Notifications**, type a message and select **Preview in VR scene**. Move 
 
 ![Desktop simulation of a notification floating over a moonlit lake](docs/preview.png)
 
+*The moonlit scene is a desktop simulation. You can try it without connecting a headset.*
+
 For headset delivery, start Refract, click **Local dashboard** in the top-right corner to turn on VR sending, then choose **Send**. **Update last** edits the active message.
 
 ## Make it yours
@@ -38,8 +40,8 @@ For headset delivery, start Refract, click **Local dashboard** in the top-right 
 | --- | --- |
 | Change colours, visible readings or memory units | **Appearance** · Choose percentages or GiB for RAM and VRAM |
 | Set temperature warnings | **Notifications** · Choose separate CPU and GPU limits. Each sensor tracks its own cooldown |
-| Monitor headset, controllers or trackers | **Notifications** · Start SteamVR, enable battery monitoring and select the groups you want. Only supported devices report charge |
-| Check background usage | **Diagnostics** · Run Full Benchmark measures the visible dashboard and tray mode, then restores the dashboard |
+| Monitor headset, controllers or trackers | **Notifications** · Start SteamVR, enable battery monitoring and choose low and critical thresholds separately for each group. Only supported devices report charge |
+| Check background usage | **Diagnostics** · Run Full Benchmark measures the visible dashboard and tray mode, then restores the dashboard. Compare saved runs and copy a summary or export reports |
 | Change startup or tray behaviour | **Desktop** · Double-click the tray icon to restore the window |
 
 ### Missing a CPU reading?
