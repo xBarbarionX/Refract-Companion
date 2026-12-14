@@ -1983,6 +1983,9 @@ impl App {
                     }
                     None => {}
                 }
+                if ui.button("Run another test").clicked() {
+                    self.headset_test = HeadsetTest::Ready;
+                }
             }
         }
     }
@@ -3251,4 +3254,76 @@ fn headset_guide_requires_one_explicit_send_and_visual_confirmation() {
     ));
     assert_eq!(app.last_id.as_deref(), Some("original"));
     app.send_headset_test(|_| panic!("duplicate send after acknowledgement"));
+}
+
+#[test]
+fn resetting_failed_headset_test_waits_for_another_explicit_send() {
+    let ctx = Context::default();
+    let mut app = App::new(&ctx);
+    app.theme.battery.enabled = false;
+    app.live = true;
+    app.last_id = Some("original".into());
+    let mut sends = 0;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.send_headset_test(|_| {
+        sends += 1;
+        rx
+    });
+    tx.send(Err("Connection failed".into())).unwrap();
+    app.service();
+
+    let palette = Palette::new(&app.theme);
+    let frame = |app: &mut App, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(700., 500.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| app.headset_test_controls(ui, palette));
+            },
+        )
+    };
+    frame(&mut app, vec![]);
+    let pos = frame(&mut app, vec![])
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            Shape::Text(text) if text.galley.text() == "Run another test" => {
+                Some(text.pos + text.galley.size() / 2.)
+            }
+            _ => None,
+        })
+        .expect("reset button after a failed send");
+    frame(&mut app, vec![egui::Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            }],
+        );
+    }
+    frame(&mut app, vec![]);
+    assert!(matches!(app.headset_test, HeadsetTest::Ready));
+    assert!(app.pending.is_none());
+    assert_eq!(sends, 1);
+
+    app.live = false;
+    app.send_headset_test(|_| panic!("Live transport is off"));
+    app.live = true;
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.send_headset_test(|_| {
+        sends += 1;
+        rx
+    });
+    app.send_headset_test(|_| panic!("duplicate send"));
+    assert_eq!(sends, 2);
+    assert!(app.pending.is_some());
+    assert_eq!(app.last_id.as_deref(), Some("original"));
 }
