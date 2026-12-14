@@ -1,8 +1,8 @@
 # Windows release procedure
 
-Use a clean Windows x64 checkout with Rust MSVC, Visual Studio C++ build tools, Windows SDK, .NET Framework 4.8, Python 3 and PowerShell 7. Use the lockfile and record compiler versions. Run Build-Release.ps1 from the root. It disables incremental compilation, remaps the build and user directories and requests deterministic linking. This reduces variation without guaranteeing identical builds across toolchains. Check the actual executable even when these flags are set. Preserve embedded dependencies unmodified, including their upstream CI symbol records.
+Use a clean Windows x64 checkout with Rust MSVC, Visual Studio C++ build tools, Windows SDK, .NET Framework 4.8, Python 3 and PowerShell 7. Use the lockfile and record compiler versions. Run scripts/Build-Release.ps1 from the root. It disables incremental compilation, remaps the build and user directories and requests deterministic linking. This reduces variation without guaranteeing identical builds across toolchains. Check the actual executable even when these flags are set. Preserve embedded dependencies unmodified, including their upstream CI symbol records.
 
-Run the release tests, RedirectTests.cs and Test-Recovery.ps1. Use an isolated profile to test settings, restart, startup acknowledgement and rollback. Do not sign a failed build. If Authenticode is added, apply it before computing the update digest.
+Run the release tests, tests/windows/RedirectTests.cs and scripts/Test-Recovery.ps1. Use an isolated profile to test settings, restart, startup acknowledgement and rollback. Do not sign a failed build. If Authenticode is added, apply it before computing the update digest.
 
 After green Windows CI on main, use Publish.ps1 -Exe <reviewed build> -Key <private DPAPI file> -Output <new private folder>. Scan both outputs with python .github/privacy.py followed by their paths. The maintainer signs the local release independently of CI. CI builds from the same source, but the pipeline does not assert bit-for-bit equality.
 

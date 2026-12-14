@@ -9,7 +9,7 @@ Install stable Rust with the MSVC toolchain, Visual Studio Build Tools with Desk
 Fork the repository, clone your fork, then open a terminal in its folder.
 
 ```powershell
-pwsh -NoProfile -File Build-Release.ps1
+pwsh -NoProfile -File scripts/Build-Release.ps1
 cargo test --release --locked
 cargo clippy --release --locked --all-targets -- -D warnings
 ```
