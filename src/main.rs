@@ -5,6 +5,7 @@ mod bench;
 mod desktop;
 mod hardware;
 mod notifications;
+mod journal;
 mod placement;
 mod surface;
 mod updates;
@@ -134,6 +135,7 @@ struct Pending {
     deadline: std::time::Instant,
 }
 struct App {
+    journal: journal::History,
     updates: updates::Updates,
     overlay: surface::Overlay,
     motion: surface::PageMotion,
@@ -175,6 +177,7 @@ impl App {
         let cpu_limit = theme.cpu_limit;
         let gpu_limit = theme.gpu_limit;
         Self {
+            journal: journal::History::load(),
             updates: updates::Updates::load(),
             bench: bench::Panel::default(),
             motion: Default::default(),
@@ -245,6 +248,7 @@ impl App {
     fn dispatch(&mut self, p: serde_json::Value, manual: bool) {
         let (tx, rx) = std::sync::mpsc::channel();
         let live = self.live;
+        self.journal.begin(&p,manual,live);
         let deadline = std::time::Instant::now()
             + Duration::from_secs_f64(p["duration"].as_f64().unwrap_or(8.));
         let previous = if manual {
@@ -309,6 +313,11 @@ impl App {
                 _ => None,
             };
             if let Some(result) = result {
+                self.journal.finish(match &result {
+                    Ok(_)=>"Acknowledged by Refract",
+                    Err(e) if e.starts_with("Connection failed") || e.starts_with("Original connection")=>"Failed",
+                    Err(_)=>"Delivery unknown",
+                });
                 let manual = job.manual;
                 if !manual {
                     self.monitor.delivery(result.is_ok());
@@ -401,6 +410,7 @@ impl eframe::App for App {
                 if self.live {
                     self.dispatch(p, false);
                 } else {
+                    self.journal.begin(&p,false,false);
                     let text = format!(
                         "{}: {}",
                         p["title"].as_str().unwrap_or_default(),

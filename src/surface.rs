@@ -1849,6 +1849,13 @@ impl App {
     }
 
     fn notification_page(&mut self, ui: &mut Ui, p: Palette) {
+        if self.guide.index().is_none(){
+            ui.horizontal_wrapped(|ui|{
+                if choice(ui,p,"Compose & alerts",!self.journal.open).clicked(){self.journal.open=false;}
+                if choice(ui,p,"Notification history",self.journal.open).clicked(){self.journal.open=true;}
+            });
+            if self.journal.open {card(p).show(ui,|ui|{ui.set_min_width(ui.available_width());self.journal.show(ui);});return;}
+        }
         // Each guided step shows only the controls it describes.
         match self.guide.index() {
             Some(3) => {

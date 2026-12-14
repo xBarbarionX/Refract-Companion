@@ -46,7 +46,7 @@ jobs:
           pwsh -NoProfile -File ./verify.ps1
           fetch .github/privacy.py "$source" privacy.py
           assets=(Refract-Companion.exe)
-          if [[ "$v" == 2.1.35 ]]; then
+          if [[ "$v" == 2.1.36 ]]; then
             cp Refract-Companion.exe 'Refract Companion.exe'
             zip -q Refract-Companion-x64.zip 'Refract Companion.exe'
             assets+=(Refract-Companion-x64.zip)
@@ -54,7 +54,7 @@ jobs:
           python3 privacy.py "${assets[@]}"
           fetch src/whats-new.txt "$source" notes.md
           printf '\n\n**Windows x64** · Download **Refract-Companion.exe** and launch it directly.\n\n<!-- refract-signature %s -->\n' "$(cat signature)" >> notes.md
-          if [[ "$v" == 2.1.35 ]]; then
+          if [[ "$v" == 2.1.36 ]]; then
             printf '\nThe ZIP is only for automatic updates from v2.1.34. From older builds, exit completely and replace the executable once.\n' >> notes.md
           fi
           [[ "$source" == "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" ]]

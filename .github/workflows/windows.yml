@@ -34,3 +34,11 @@ jobs:
       - name: Verify rollback after failed startup
         shell: pwsh
         run: ./Test-Recovery.ps1
+      - name: Retain a short-lived, privacy-checked Windows build for release verification
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Windows-x64-unsigned
+          path: target/release/refract-companion.exe
+          retention-days: 1
+          if-no-files-found: error
