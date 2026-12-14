@@ -1992,8 +1992,95 @@ impl App {
         heading(ui, "Live temperature", p);
         self.graph_card(ui, p, 0, false);
     }
+    fn battery_presets(&mut self, ui: &mut Ui, p: Palette) {
+        use super::battery::{Preset, Thresholds};
+
+        let id = ui.id().with("battery-preset-preview");
+        let mut selection = ui.data(|d| d.get_temp::<(Preset, bool)>(id));
+        ui.label("Battery alert presets");
+        ui.horizontal_wrapped(|ui| {
+            for preset in Preset::ALL {
+                if ui.button(preset.label()).clicked() {
+                    selection = Some((preset, false));
+                }
+            }
+        });
+        if let Some((preset, replace)) = &mut selection {
+            ui.label(format!("Preview: {}", preset.label()));
+            ui.checkbox(
+                replace,
+                "Reset included thresholds to 20% low and 10% critical",
+            );
+            let current = &self.theme.battery;
+            let next = preset.preview(current, *replace);
+            let state = |on| if on { "On" } else { "Off" };
+            let thresholds = |value: Thresholds| {
+                let critical = value.active_critical();
+                let mut text = format!("{}% low, {}% critical", value.low, critical);
+                if critical != value.critical {
+                    text.push_str(&format!(" ({}% preferred)", value.critical));
+                }
+                text
+            };
+            ui.label(format!(
+                "Monitor batteries: {} → On",
+                state(current.enabled)
+            ));
+            for (idx, (group, before, after)) in [
+                ("Headset", current.headset, next.headset),
+                ("Controllers", current.controllers, next.controllers),
+                ("Trackers", current.trackers, next.trackers),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                ui.label(format!(
+                    "{group}: {} → {}",
+                    state(!current.excluded[idx]),
+                    state(!next.excluded[idx]),
+                ));
+                let before_text = thresholds(before);
+                ui.label(if before == after {
+                    format!("{before_text} (kept)")
+                } else {
+                    format!("{before_text} → {}", thresholds(after))
+                });
+            }
+            ui.label(small("Only supported devices with readings can send warnings. Live transport is unchanged.", p));
+            ui.horizontal(|ui| {
+                if primary(ui, p, "Apply preset", true).clicked() {
+                    let result = self.apply_battery_preset(next);
+                    if result.is_ok() {
+                        selection = None;
+                    }
+                    self.report(result);
+                }
+                if ui.button("Cancel preset").clicked() {
+                    selection = None;
+                }
+            });
+        }
+        ui.data_mut(|d| {
+            if let Some(selection) = selection {
+                d.insert_temp(id, selection);
+            } else {
+                d.remove::<(Preset, bool)>(id);
+            }
+        });
+    }
+
+    fn apply_battery_preset(&mut self, next: super::battery::Config) -> Result<String, String> {
+        let mut stored = super::load();
+        stored.battery = next.clone();
+        super::save(&stored)?;
+        self.saved.battery = next.clone();
+        self.theme.battery = next;
+        Ok("Battery preset applied and saved".into())
+    }
+
     fn battery_controls(&mut self, ui: &mut Ui, p: Palette) {
         heading(ui, "VR batteries - OpenVR", p);
+        self.battery_presets(ui, p);
         if self.theme.battery.enabled && !self.live {
             ui.label(small(
                 "Monitoring locally. Turn on Live transport to receive battery warnings in VR.",
@@ -3000,4 +3087,83 @@ fn toast_transition() {
     assert_eq!(toast_alpha(1., 2.), 1.);
     assert_eq!(toast_alpha(3.84, 0.16), 0.5);
     assert_eq!(toast_alpha(4., 0.), 0.);
+}
+
+#[test]
+fn battery_preset_preview_cancel_apply_and_reload() {
+    let ctx = Context::default();
+    let mut app = App::new(&ctx);
+    let mut original = Theme::default();
+    original.battery.headset.low = 12;
+    original.battery.headset.critical = 15;
+    original.battery.controllers.low = 36;
+    original.battery.trackers.low = 40;
+    super::save(&original).unwrap();
+    app.theme = original.clone();
+    app.theme.compact = true;
+    app.saved = original.clone();
+
+    let frame = |app: &mut App, events| {
+        let palette = Palette::new(&app.theme);
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(700., 500.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| app.battery_presets(ui, palette));
+            },
+        )
+    };
+    let click = |app: &mut App, label: &str| {
+        let output = frame(app, vec![]);
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.pos + text.galley.size() / 2.)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        frame(app, vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                }],
+            );
+        }
+    };
+
+    click(&mut app, "Full body");
+    assert!(app.theme.battery == original.battery && super::load() == original);
+    click(&mut app, "Cancel preset");
+    assert!(app.theme.battery == original.battery && super::load() == original);
+    click(&mut app, "Headset + controllers");
+    click(&mut app, "Apply preset");
+    let mut expected = original;
+    expected.battery.enabled = true;
+    expected.battery.excluded = [false, false, true];
+    assert!(super::load() == expected);
+    assert!(app.theme.compact && app.theme.battery == expected.battery);
+    let restarted = App::new(&Context::default());
+    assert!(restarted.theme.battery == expected.battery);
+
+    click(&mut app, "Headset only");
+    click(
+        &mut app,
+        "Reset included thresholds to 20% low and 10% critical",
+    );
+    assert!(super::load() == expected);
+    click(&mut app, "Apply preset");
+    expected.battery.excluded = [false, true, true];
+    expected.battery.headset = super::battery::Thresholds::default();
+    assert!(super::load() == expected);
 }

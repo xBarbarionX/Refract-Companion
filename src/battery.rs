@@ -74,6 +74,51 @@ impl From<StoredConfig> for Config {
         result
     }
 }
+#[derive(Clone, Copy)]
+pub(crate) enum Preset {
+    HeadsetOnly,
+    HeadsetAndControllers,
+    FullBody,
+}
+
+impl Preset {
+    pub(crate) const ALL: [Self; 3] = [
+        Self::HeadsetOnly,
+        Self::HeadsetAndControllers,
+        Self::FullBody,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::HeadsetOnly => "Headset only",
+            Self::HeadsetAndControllers => "Headset + controllers",
+            Self::FullBody => "Full body",
+        }
+    }
+
+    pub(crate) fn preview(self, current: &Config, replace_thresholds: bool) -> Config {
+        let mut preview = current.clone();
+        preview.enabled = true;
+        preview.excluded = match self {
+            Self::HeadsetOnly => [false, true, true],
+            Self::HeadsetAndControllers => [false, false, true],
+            Self::FullBody => [false; 3],
+        };
+        if replace_thresholds {
+            for (excluded, thresholds) in preview.excluded.into_iter().zip([
+                &mut preview.headset,
+                &mut preview.controllers,
+                &mut preview.trackers,
+            ]) {
+                if !excluded {
+                    *thresholds = Thresholds::default();
+                }
+            }
+        }
+        preview
+    }
+}
+
 impl Config {
     fn includes(&self, k: Kind) -> bool {
         self.enabled && !self.excluded[k as usize]
