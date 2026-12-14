@@ -8,7 +8,7 @@ A portable Windows dashboard for monitoring your PC and VR batteries while you p
 
 ## Built for Marco’s Refract
 
-[**Refract on Steam**](https://store.steampowered.com/app/4188380/) is Marco’s SteamVR overlay for interacting with the Windows desktop and applications in VR. Companion runs alongside it, monitors hardware and VR batteries, and can submit notifications to Refract. Refract handles the in-headset overlay.
+[**Refract on Steam**](https://store.steampowered.com/app/4188380/) is Marco’s SteamVR overlay for interacting with the Windows desktop and applications in VR. Companion runs alongside it, monitors hardware and VR batteries, and can submit notifications to Refract. Refract handles the in-headset overlay. See the [official Refract website](https://refract.bun.uy/) and [documentation](https://refract.bun.uy/docs/).
 
 Refract Companion is an independent community project by xBarbarionX. It is not an official Refract product and is not affiliated with, endorsed by or maintained by Marco or the Refract team.
 
@@ -36,7 +36,7 @@ Download only from this repository. The in-app signature protects updates. The s
 
 **Desktop only** — Explore the dashboard, history, simulations and visible benchmark straight away.
 
-**In VR** — Open [Refract on Steam](https://store.steampowered.com/app/4188380/), follow the available installation or access options and launch Refract with SteamVR. For battery readings, connect supported devices in SteamVR and turn on **Monitor batteries** in Notifications. Refract is needed to display live alerts in VR.
+**In VR** — Open [Refract on Steam](https://store.steampowered.com/app/4188380/), follow the available installation or access options and launch Refract with SteamVR. For battery readings, connect supported devices in SteamVR and turn on **Monitor batteries** in Notifications. Refract is needed to display live alerts in VR. If your installed version lacks notification support, open Refract’s **Properties** in your Steam Library, check **Betas** for the build with notifications and restart Refract. Marco’s December beta also includes Refract’s own performance monitoring.
 
 ## Try a notification
 
