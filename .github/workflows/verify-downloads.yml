@@ -3,6 +3,9 @@ on:
   workflow_run:
     workflows: ["Publish Windows release"]
     types: [completed]
+  pull_request:
+    branches: [main]
+    paths: ['.github/migrate.ps1', '.github/workflows/verify-downloads.yml']
   workflow_dispatch:
 permissions:
   contents: read
