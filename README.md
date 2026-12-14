@@ -6,13 +6,26 @@ A portable Windows dashboard for monitoring your PC and VR batteries while you p
 
 [Build from source](CONTRIBUTING.md) · [Suggest a feature](https://github.com/xBarbarionX/Refract-Companion/issues/new/choose) · [Changelog](CHANGELOG.md) · [MIT licence](LICENSE)
 
+## Try a notification
+
+1. Launch SteamVR and open a version of Refract with notification support. If your installed build lacks it, check **Properties → Betas** for Refract in your Steam Library and restart Refract after switching.
+2. In Refract Companion, open **Notifications** and enter a **Title** and **Message**.
+3. If the top-right indicator says **Local dashboard**, click it once. It should change to **VR sending on**. You can also enable **Live transport** in Notifications.
+4. Select **Send**, then look for the notification in your headset. While the manual notification is still active, edit the message and select **Update last** to try updating it.
+
+**Desktop Preview** (**Preview in VR scene**) and **Simulate** are local only. **Simulate** is the action shown when Live transport is off. **Acknowledged** means Refract returned a notification ID. Check the headset to confirm that the overlay actually appeared.
+
+![History with three labelled, local sample messages in the v2.1.36 Windows interface](docs/gallery/notifications.png)
+
+*Refract Companion v2.1.36 on Windows. Captured from the notification history view using a test profile with local sample messages.*
+
 ## Built for Marco’s Refract
 
 [**Refract on Steam**](https://store.steampowered.com/app/4188380/) is Marco’s SteamVR overlay for interacting with the Windows desktop and applications in VR. Companion runs alongside it, monitors hardware and VR batteries, and can submit notifications to Refract. Refract handles the in-headset overlay. See the [official Refract website](https://refract.bun.uy/) and [documentation](https://refract.bun.uy/docs/).
 
 Refract Companion is an independent community project by xBarbarionX. It is not an official Refract product and is not affiliated with, endorsed by or maintained by Marco or the Refract team.
 
-**[Quick look · 22 seconds](https://github.com/xBarbarionX/Refract-Companion/raw/refs/heads/main/docs/gallery/preview.mp4)** · [Full walkthrough · 88 seconds](https://github.com/xBarbarionX/Refract-Companion/raw/refs/heads/main/docs/gallery/walkthrough.mp4) · [Setup](#get-started) · [Notification history](#notification-history) · [Credits](#credits)
+**[Quick look · v2.1.35 · 22 seconds](https://github.com/xBarbarionX/Refract-Companion/raw/refs/heads/main/docs/gallery/preview.mp4)** · [Full walkthrough · v2.1.35 · 88 seconds](https://github.com/xBarbarionX/Refract-Companion/raw/refs/heads/main/docs/gallery/walkthrough.mp4) · [Setup](#get-started) · [Notification history](#notification-history) · [Credits](#credits)
 
 [![Play or download the quick look featuring a simulated notification](docs/preview.png)](https://github.com/xBarbarionX/Refract-Companion/raw/refs/heads/main/docs/gallery/preview.mp4)
 
@@ -38,21 +51,9 @@ Download only from this repository. The in-app signature protects updates. The s
 
 **In VR** — Open [Refract on Steam](https://store.steampowered.com/app/4188380/), follow the available installation or access options and launch Refract with SteamVR. For battery readings, connect supported devices in SteamVR and turn on **Monitor batteries** in Notifications. Refract is needed to display live alerts in VR. If your installed version lacks notification support, open Refract’s **Properties** in your Steam Library, check **Betas** for the build with notifications and restart Refract. Marco’s December beta also includes Refract’s own performance monitoring.
 
-## Try a notification
-
-Open **Notifications**, type a message and select **Preview in VR scene**. Move the card, switch between day and night, or try a low battery warning. The preview stays on your desktop. Actual headset placement and styling may differ.
-
-Select **Simulate** to record a local example. While it is active, change the message and choose **Update last**.
-
-For headset delivery, start Refract, click **Local dashboard** in the top-right corner to turn on VR sending, then choose **Send**. **Update last** edits the active message.
-
 ## Notification history
 
 Open **Notifications → Notification history** to review missed Companion messages. Search titles and text, choose severity or source, or enter a local date such as `2026-12-14`. Sorting and date filtering use the latest change. Update Last keeps the original creation time, current text and edit count. Browsing never resends a message.
-
-![History with three labelled, local sample messages in the v2.1.36 Windows interface](docs/gallery/notifications.png)
-
-*Captured from the Windows history view using a test profile with sample messages.*
 
 **Local** means no headset submission. **Submitted / unconfirmed** means an attempt started. **Acknowledged** means Refract returned an ID. **Failed** indicates a known connection failure. **Delivery unknown** means Companion could not confirm the result. None establishes that a user saw an overlay. Companion records its own manual messages, automatic temperature alerts and VR battery alerts. It cannot read other applications’ notifications.
 
