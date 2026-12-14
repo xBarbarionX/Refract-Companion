@@ -47,3 +47,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Current version check failed' }
           Write-Host "Verified public downloads for $version"
 
+      - name: Verify the standalone upgrade from 2.1.35
+        shell: pwsh
+        run: |
+          if ((Get-Content signature -Raw).StartsWith('2.1.36.0|')) { ./.github/migrate.ps1 }

@@ -103,7 +103,7 @@ impl Desktop {
         let quit_id = quit.id().clone();
         let menu_ctx = ctx.clone();
         let menu_hwnd = self.hwnd.clone();
-        tray_icon::menu::MenuEvent::set_event_handler(Some(
+        tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(
             move |event: tray_icon::menu::MenuEvent| {
                 if event.id == show_id {
                     restore(&menu_ctx, &menu_hwnd);
@@ -126,7 +126,7 @@ impl Desktop {
                 }
                 menu_ctx.request_repaint();
             },
-        ));
+        )));
         let tray_ctx = ctx.clone();
         let tray_hwnd = self.hwnd.clone();
         tray_icon::TrayIconEvent::set_event_handler(Some(

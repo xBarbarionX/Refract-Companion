@@ -20,9 +20,16 @@ jobs:
       - name: Build and test locked Windows release
         shell: pwsh
         run: |
+          $tree = cargo tree --locked --target x86_64-pc-windows-msvc --prefix none
+          if ($LASTEXITCODE -or $tree -match '^glib v0\.18\.5') { throw 'Windows dependency check failed' }
+          $tree | Select-String '^(tray-icon|muda|ttf-parser|paste) v'
           . ./Build-Release.ps1
           cargo test --release --locked
           if ($LASTEXITCODE) { throw 'Tests failed' }
+          $product = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path target/release/refract-companion.exe).Path)
+          $version = (Get-Content Cargo.toml | Select-String '^version = ' | Select-Object -First 1).Line.Split('"')[1]
+          if ($product.ProductName -ne 'Refract Companion' -or $product.FileVersion -ne "$version.0") { throw 'Invalid Windows product metadata' }
+          Write-Host "Windows product verified $($product.FileVersion)"
           python .github/privacy.py target/release/refract-companion.exe
       - name: Check redirect and cache policies
         shell: pwsh

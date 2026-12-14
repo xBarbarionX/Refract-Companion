@@ -60,11 +60,16 @@ fn main() {
         resource.set("FileDescription", "Refract Companion");
         resource.set("OriginalFilename", "Refract-Companion.exe");
         resource.set("ProductVersion", env!("CARGO_PKG_VERSION"));
-        resource.set("FileVersion", "2.1.35.0");
-        resource.set_version_info(
-            winresource::VersionInfo::FILEVERSION,
-            (2_u64 << 48) | (1_u64 << 32) | (35_u64 << 16),
-        );
+        resource.set("FileVersion", concat!(env!("CARGO_PKG_VERSION"), ".0"));
+        let parts = [
+            env!("CARGO_PKG_VERSION_MAJOR"),
+            env!("CARGO_PKG_VERSION_MINOR"),
+            env!("CARGO_PKG_VERSION_PATCH"),
+        ];
+        let numeric = parts.into_iter().fold(0_u64, |v, part| {
+            (v << 16) | u64::from(part.parse::<u16>().expect("Windows version component"))
+        });
+        resource.set_version_info(winresource::VersionInfo::FILEVERSION, numeric << 16);
         resource
             .compile()
             .expect("Windows executable resource compilation failed");

@@ -40,7 +40,15 @@ jobs:
           [[ "$GITHUB_REF_NAME" == "publish/v$v" ]]
           fetch Cargo.toml "$source" Cargo.toml
           tr -d '\r' < Cargo.toml | grep -Fx "version = \"$v\""
-          fetch Refract-Companion.exe "$GITHUB_SHA" Refract-Companion.exe
+          # A signature-only staging commit selects the tested artifact on this exact main SHA.
+          if [[ "$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.files | length')" == 1 ]]; then
+            run=$(gh api "repos/$GH_REPO/actions/workflows/windows.yml/runs?head_sha=$source&event=push&branch=main" --jq '.workflow_runs[0] | select(.conclusion=="success") | .id')
+            [[ "$run" =~ ^[0-9]+$ ]]
+            gh run download "$run" -n Windows-x64-unsigned -D verified
+            cp verified/refract-companion.exe Refract-Companion.exe
+          else
+            fetch Refract-Companion.exe "$GITHUB_SHA" Refract-Companion.exe
+          fi
           fetch src/release-public.xml "$source" key.xml
           fetch .github/verify.ps1 "$source" verify.ps1
           pwsh -NoProfile -File ./verify.ps1

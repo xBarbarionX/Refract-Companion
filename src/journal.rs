@@ -79,6 +79,15 @@ fn atomic(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 impl History {
     pub fn load() -> Self {
+        if !cfg!(test)
+            && std::env::var_os("LOCALAPPDATA").is_none_or(|v| !PathBuf::from(v).is_absolute())
+        {
+            let mut h = Self::default();
+            h.blocked = true;
+            h.book.enabled = false;
+            h.notice = "Local data unavailable. History is disabled.".into();
+            return h;
+        }
         Self::from(crate::path().with_file_name("notifications.json"))
     }
     fn from(file: PathBuf) -> Self {
@@ -86,6 +95,16 @@ impl History {
             file,
             ..Default::default()
         };
+        // The app holds the single-instance lock. A stale staging file may contain private text.
+        let stage = h.file.with_extension("writing");
+        if let Err(err) = fs::remove_file(stage) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                h.blocked = true;
+                h.book.enabled = false;
+                h.notice = "History staging file unavailable. Check local data permissions.".into();
+                return h;
+            }
+        }
         let read = || -> std::io::Result<Book> {
             let meta = fs::metadata(&h.file)?;
             if meta.len() > 5 * 1024 * 1024 {
@@ -114,10 +133,18 @@ impl History {
             return;
         }
         self.book.rows.truncate(self.book.limit);
-        while serde_json::to_vec(&self.book).unwrap().len() > 5 * 1024 * 1024 {
-            self.book.rows.pop();
+        let mut bytes = serde_json::to_vec(&self.book).unwrap();
+        if bytes.len() > 5 * 1024 * 1024 {
+            let mut excess = bytes.len() - 5 * 1024 * 1024;
+            while excess > 0 {
+                let Some(row) = self.book.rows.pop() else {
+                    break;
+                };
+                excess = excess.saturating_sub(serde_json::to_vec(&row).unwrap().len() + 1);
+            }
+            bytes = serde_json::to_vec(&self.book).unwrap();
         }
-        let result = atomic(&self.file, &serde_json::to_vec(&self.book).unwrap());
+        let result = atomic(&self.file, &bytes);
         self.notice = if result.is_err() {
             "History could not be saved. Changes are session only. Check local data and retry."
                 .into()
@@ -191,12 +218,18 @@ impl History {
         }
     }
     fn clear(&mut self) {
+        if self.file.as_os_str().is_empty() {
+            return;
+        }
         let mut ok = true;
         for f in [self.file.clone(), self.file.with_extension("writing")] {
             if let Err(e) = fs::remove_file(f) {
                 ok &= e.kind() == std::io::ErrorKind::NotFound
             }
         }
+        self.query.clear();
+        self.date.clear();
+        self.export = false;
         self.book.rows.clear();
         self.active = None;
         self.last = None;
@@ -257,7 +290,13 @@ impl History {
                     .changed();
             }
             ui.separator();
-            if ui.button("Export matches").clicked() {
+            if ui
+                .add_enabled(
+                    !self.blocked && !self.book.rows.is_empty(),
+                    egui::Button::new("Export matches"),
+                )
+                .clicked()
+            {
                 self.export = true;
             }
             if ui.button("Clear all").clicked() {
@@ -542,5 +581,59 @@ mod tests {
             assert_eq!(h.book.rows[0].status, "Failed");
             assert_eq!(h.book.rows[0].level, level);
         }
+    }
+
+    #[test]
+    fn interrupted_write_preserves_committed_messages() {
+        let mut h = history();
+        h.begin(&sample(), true, false);
+        let tmp = h.file.with_extension("writing");
+        fs::write(&tmp, b"partial").unwrap();
+        let restored = History::from(h.file);
+        assert_eq!(restored.book.rows.len(), 1);
+        assert!(!tmp.exists());
+    }
+    #[test]
+    fn pending_update_does_not_restore_deleted_text() {
+        let mut h = history();
+        h.begin(&sample(), true, true);
+        h.clear();
+        h.finish("Acknowledged by Refract");
+        assert!(History::from(h.file).book.rows.is_empty());
+    }
+    #[test]
+    fn integration_manual_then_sensor() {
+        let mut a = crate::App::new(&egui::Context::default());
+        a.journal = history();
+        a.live = false;
+        a.dispatch(sample(), true);
+        for _ in 0..100 {
+            a.service();
+            if a.pending.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let id = a.last_id.clone().unwrap();
+        let mut update = sample();
+        update["id"] = json!(id);
+        update["body"] = json!("Revision");
+        a.dispatch(update, true);
+        for _ in 0..100 {
+            a.service();
+            if a.pending.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(a.journal.book.rows.len(), 1);
+        assert_eq!(a.journal.book.rows[0].edits, 1);
+        assert_eq!(a.last_id.as_deref(), Some(id.as_str()));
+        a.sample.cpu_temp = Some(98.0);
+        a.sample.gpu_temp = Some(99.0);
+        let p = a.temperature_warning(std::time::Instant::now()).unwrap();
+        a.journal.begin(&p, false, false);
+        assert_eq!(a.journal.book.rows[0].source, "CPU + GPU");
+        assert_eq!(a.journal.book.rows[1].body, "Revision");
     }
 }
