@@ -67,7 +67,7 @@ while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
     $previous = $cpu
     $last = $now
 }
-$out = Join-Path $PSScriptRoot ('benchmark-'+$Mode+'-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.csv')
+$out = Join-Path (Split-Path -Parent $PSScriptRoot) ('benchmark-'+$Mode+'-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.csv')
 $rows | Export-Csv -NoTypeInformation $out
 $rows | Measure-Object CPUPercent,WorkingSetMiB,PrivateMiB -Average -Maximum | Format-Table
 Write-Host $out

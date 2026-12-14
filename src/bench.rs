@@ -583,7 +583,7 @@ mod tests {
     }
     #[test]
     fn independent_tool_requires_dashboard_identity() {
-        let s = include_str!("../Benchmark.ps1");
+        let s = include_str!("../scripts/Benchmark.ps1");
         assert!(!s.contains("MainWindowHandle"));
         for key in [
             "RefractCompanion.Dashboard.v1",
