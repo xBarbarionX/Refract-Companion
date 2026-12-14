@@ -14,9 +14,19 @@ Set-Content (Join-Path $data 'tour-v1.done') '1'
 $expected = (Get-FileHash ./Refract-Companion.exe).Hash
 Invoke-WebRequest 'https://github.com/xBarbarionX/Refract-Companion/releases/download/v2.1.35/Refract-Companion.exe' -OutFile $target
 if ((Get-FileHash $target).Hash -ne 'F2C4CB36B59B208D55BC3FFF962263CB3A12F47455F5CA93BC7E701607A5664C') { throw 'Unexpected 2.1.35 binary' }
+# Hosted Windows sessions may expose only legacy OpenGL. Use the runner's
+# signed MSYS2 packages for this disposable graphical test process alone.
+$msys = 'C:\msys64'
+& "$msys\usr\bin\bash.exe" -lc 'pacman -Sy --needed --noconfirm mingw-w64-x86_64-mesa'
+if ($LASTEXITCODE) { throw 'Could not install the signed test graphics package' }
+$bin = "$msys\mingw64\bin"
+Copy-Item "$bin\opengl32.dll" $root
+Copy-Item "$bin\libgallium_wgl.dll" $root
+$env:PATH = "$bin;$env:PATH"
+$env:GALLIUM_DRIVER = 'llvmpipe'
 $old = Start-Process $target -WorkingDirectory $root -PassThru
 for ($i=0; $i -lt 240; $i++) {
-    if ($old.HasExited) { throw '2.1.35 exited before staging' }
+    if ($old.HasExited) { throw "2.1.35 exited before staging with code $($old.ExitCode)" }
     if ((Test-Path "$cache/release.txt") -and (Test-Path "$cache/ready.bin")) { break }
     Start-Sleep -Milliseconds 250
 }
