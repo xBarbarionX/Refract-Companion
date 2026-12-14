@@ -1,4 +1,4 @@
-use super::{desktop, notifications, App, Theme};
+use super::{desktop, notifications, App, HeadsetTest, Theme};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Button, Color32, Context, FontData, FontDefinitions,
     FontFamily, FontId, Frame, Layout, Margin, Pos2, Rect, Response, RichText, Sense, Shape,
@@ -1915,6 +1915,8 @@ impl App {
             feedback(ui,p,&self.note);
             ui.label(small("Update last is available during the last manual notification’s lifetime. An ACK cannot confirm VR display.",p));
         });
+        egui::CollapsingHeader::new("Guided headset test")
+            .show(ui, |ui| self.headset_test_controls(ui, p));
         card(p).show(ui, |ui| self.overlay_panel(ui, p));
         if self.guide.index() == Some(2) {
             return;
@@ -1933,6 +1935,58 @@ impl App {
             self.theme.gpu_limit = self.gpu_limit;
             self.save_preferences("Alert preferences saved");
             self.note = self.status.clone();
+        }
+    }
+
+    fn headset_test_controls(&mut self, ui: &mut Ui, p: Palette) {
+        match &mut self.headset_test {
+            HeadsetTest::Ready => {
+                ui.label("Send one labelled notification through Refract and check your headset.");
+                if !self.live {
+                    ui.label("Turn on Live transport above or click Local dashboard in the top-right corner.");
+                } else if self.pending.is_some() {
+                    ui.label("Wait for the current notification to finish sending.");
+                }
+                if primary(ui, p, "Send test", self.live && self.pending.is_none()).clicked() {
+                    self.send_headset_test(|payload| {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        std::thread::spawn(move || {
+                            let _ = tx.send(notifications::send(payload, true).map(|id| (id, None)));
+                        });
+                        rx
+                    });
+                }
+            }
+            HeadsetTest::Sending => {
+                ui.label("Sending the test to Refract…");
+            }
+            HeadsetTest::Finished { transport, seen } => {
+                match transport {
+                    Ok(()) => ui.label("Refract acknowledged the test. Check the headset for the overlay."),
+                    Err(error) => ui.label(format!("Delivery could not be confirmed. {error}")),
+                };
+                ui.label("Did you see it in your headset?");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.selectable_label(*seen == Some(true), "Yes, I saw it").clicked() {
+                        *seen = Some(true);
+                    }
+                    if ui.selectable_label(*seen == Some(false), "No, I didn't see it").clicked() {
+                        *seen = Some(false);
+                    }
+                });
+                match seen {
+                    Some(true) => { ui.label("Headset display confirmed by you."); }
+                    Some(false) => {
+                        ui.label("• Make sure SteamVR and Refract are running.");
+                        ui.label("• Check that Live transport is on.");
+                        ui.label("• If both overlays are running, try with XSOverlay closed.");
+                    }
+                    None => {}
+                }
+                if ui.button("Run another test").clicked() {
+                    self.headset_test = HeadsetTest::Ready;
+                }
+            }
         }
     }
 
@@ -3166,4 +3220,110 @@ fn battery_preset_preview_cancel_apply_and_reload() {
     expected.battery.excluded = [false, true, true];
     expected.battery.headset = super::battery::Thresholds::default();
     assert!(super::load() == expected);
+}
+
+#[test]
+fn headset_guide_requires_one_explicit_send_and_visual_confirmation() {
+    let ctx = Context::default();
+    let mut app = App::new(&ctx);
+    app.theme.battery.enabled = false;
+    app.live = true;
+    let palette = Palette::new(&app.theme);
+    let _ = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| app.headset_test_controls(ui, palette));
+    });
+    assert!(app.pending.is_none());
+    app.live = false;
+    app.send_headset_test(|_| panic!("Live transport is off"));
+    assert!(app.pending.is_none());
+
+    app.live = true;
+    app.last_id = Some("original".into());
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.send_headset_test(|payload| {
+        assert_eq!(payload["title"], "Refract Companion headset test");
+        assert!(payload.get("id").is_none());
+        rx
+    });
+    app.send_headset_test(|_| panic!("duplicate send while pending"));
+    tx.send(Ok(("test-id".into(), None))).unwrap();
+    app.service();
+    assert!(matches!(
+        app.headset_test,
+        HeadsetTest::Finished { transport: Ok(()), seen: None }
+    ));
+    assert_eq!(app.last_id.as_deref(), Some("original"));
+    app.send_headset_test(|_| panic!("duplicate send after acknowledgement"));
+}
+
+#[test]
+fn resetting_failed_headset_test_waits_for_another_explicit_send() {
+    let ctx = Context::default();
+    let mut app = App::new(&ctx);
+    app.theme.battery.enabled = false;
+    app.live = true;
+    app.last_id = Some("original".into());
+    let mut sends = 0;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.send_headset_test(|_| {
+        sends += 1;
+        rx
+    });
+    tx.send(Err("Connection failed".into())).unwrap();
+    app.service();
+
+    let palette = Palette::new(&app.theme);
+    let frame = |app: &mut App, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(700., 500.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| app.headset_test_controls(ui, palette));
+            },
+        )
+    };
+    frame(&mut app, vec![]);
+    let pos = frame(&mut app, vec![])
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            Shape::Text(text) if text.galley.text() == "Run another test" => {
+                Some(text.pos + text.galley.size() / 2.)
+            }
+            _ => None,
+        })
+        .expect("reset button after a failed send");
+    frame(&mut app, vec![egui::Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            }],
+        );
+    }
+    frame(&mut app, vec![]);
+    assert!(matches!(app.headset_test, HeadsetTest::Ready));
+    assert!(app.pending.is_none());
+    assert_eq!(sends, 1);
+
+    app.live = false;
+    app.send_headset_test(|_| panic!("Live transport is off"));
+    app.live = true;
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.send_headset_test(|_| {
+        sends += 1;
+        rx
+    });
+    app.send_headset_test(|_| panic!("duplicate send"));
+    assert_eq!(sends, 2);
+    assert!(app.pending.is_some());
+    assert_eq!(app.last_id.as_deref(), Some("original"));
 }

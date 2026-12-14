@@ -134,6 +134,13 @@ struct Pending {
     manual: bool,
     deadline: std::time::Instant,
 }
+#[derive(Default)]
+enum HeadsetTest {
+    #[default]
+    Ready,
+    Sending,
+    Finished { transport: Result<(), String>, seen: Option<bool> },
+}
 struct App {
     journal: journal::History,
     updates: updates::Updates,
@@ -163,6 +170,7 @@ struct App {
     live: bool,
     last_id: Option<String>,
     pending: Option<Pending>,
+    headset_test: HeadsetTest,
     note: String,
     alerts: bool,
     cpu_limit: f64,
@@ -211,6 +219,7 @@ impl App {
 
             last_id: None,
             pending: None,
+            headset_test: HeadsetTest::Ready,
             note: String::new(),
 
             cpu_limit,
@@ -272,6 +281,24 @@ impl App {
             });
         });
     }
+    fn send_headset_test(&mut self, start: impl FnOnce(serde_json::Value) -> Receiver<Reply>) {
+        if !self.live || self.pending.is_some() || !matches!(self.headset_test, HeadsetTest::Ready) {
+            return;
+        }
+        let payload = notifications::payload(
+            "Refract Companion headset test",
+            "This is a test notification. Confirm what you saw in Companion.",
+            "info",
+            8.0,
+            None,
+        ).expect("fixed headset test payload is valid");
+        self.headset_test = HeadsetTest::Sending;
+        self.pending = Some(Pending {
+            rx: start(payload),
+            manual: false,
+            deadline: std::time::Instant::now() + Duration::from_secs(8),
+        });
+    }
     fn temperature_warning(&mut self, now: std::time::Instant) -> Option<serde_json::Value> {
         let mut hot = Vec::new();
         for (i, (name, reading, limit)) in [
@@ -313,48 +340,56 @@ impl App {
                 _ => None,
             };
             if let Some(result) = result {
-                self.journal.finish(match &result {
-                    Ok(_)=>"Acknowledged by Refract",
-                    Err(e) if e.starts_with("Connection failed") || e.starts_with("Original connection")=>"Failed",
-                    Err(_)=>"Delivery unknown",
-                });
-                let manual = job.manual;
-                if !manual {
-                    self.monitor.delivery(result.is_ok());
-                }
-                let deadline = job.deadline;
-                self.pending = None;
-                match result {
-                    Ok((id, socket)) => {
-                        if manual {
-                            self.last_id = Some(id.clone());
-                            self.socket = socket;
-                            self.expires = Some(deadline);
-                        }
-                        self.note = if self.live {
-                            "Refract received the message. Check your headset for the notification."
-                        } else {
-                            "Simulated on this PC. Nothing was sent to your headset."
-                        }
-                        .into();
-                        if manual {
-                            self.toast(
-                                if self.live {
-                                    "Refract acknowledged notification"
-                                } else {
-                                    "Notification simulated"
-                                },
-                                false,
-                            );
-                        }
+                if matches!(self.headset_test, HeadsetTest::Sending) {
+                    self.pending = None;
+                    self.headset_test = HeadsetTest::Finished {
+                        transport: result.map(|_| ()),
+                        seen: None,
+                    };
+                } else {
+                    self.journal.finish(match &result {
+                        Ok(_)=>"Acknowledged by Refract",
+                        Err(e) if e.starts_with("Connection failed") || e.starts_with("Original connection")=>"Failed",
+                        Err(_)=>"Delivery unknown",
+                    });
+                    let manual = job.manual;
+                    if !manual {
+                        self.monitor.delivery(result.is_ok());
                     }
-                    Err(e) => {
-                        self.note = if self.live {
-                            format!("Could not confirm delivery. Open Refract on this PC and try Send again. {e}")
-                        } else {
-                            format!("Preview failed. {e}")
-                        };
-                        self.toast(self.note.clone(), true);
+                    let deadline = job.deadline;
+                    self.pending = None;
+                    match result {
+                        Ok((id, socket)) => {
+                            if manual {
+                                self.last_id = Some(id.clone());
+                                self.socket = socket;
+                                self.expires = Some(deadline);
+                            }
+                            self.note = if self.live {
+                                "Refract received the message. Check your headset for the notification."
+                            } else {
+                                "Simulated on this PC. Nothing was sent to your headset."
+                            }
+                            .into();
+                            if manual {
+                                self.toast(
+                                    if self.live {
+                                        "Refract acknowledged notification"
+                                    } else {
+                                        "Notification simulated"
+                                    },
+                                    false,
+                                );
+                            }
+                        }
+                        Err(e) => {
+                            self.note = if self.live {
+                                format!("Could not confirm delivery. Open Refract on this PC and try Send again. {e}")
+                            } else {
+                                format!("Preview failed. {e}")
+                            };
+                            self.toast(self.note.clone(), true);
+                        }
                     }
                 }
             }
