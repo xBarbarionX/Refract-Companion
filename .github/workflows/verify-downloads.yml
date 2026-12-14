@@ -30,7 +30,7 @@ jobs:
           Copy-Item ready.bin Refract-Companion.exe
           Copy-Item release.txt signature
           $release = Invoke-RestMethod "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/latest"
-          $bridge = $version -eq '2.1.35.0'
+          $bridge = $version -in '2.1.35.0','2.1.36.0'
           if ($release.tag_name -cne "v$($version.Substring(0,$version.Length-2))") { throw 'Wrong tag' }
           if ($release.assets.Count -ne (1+[int]$bridge)) { throw 'Unexpected asset count' }
           & ./.github/verify.ps1
@@ -46,3 +46,8 @@ jobs:
           ./Reader.exe $root $version
           if ($LASTEXITCODE) { throw 'Current version check failed' }
           Write-Host "Verified public downloads for $version"
+
+      - name: Verify the standalone upgrade from 2.1.35
+        shell: pwsh
+        run: |
+          if ((Get-Content signature -Raw).StartsWith('2.1.36.0|')) { ./.github/migrate.ps1 }

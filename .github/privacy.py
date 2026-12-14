@@ -14,7 +14,7 @@ def check(data,label,binary=False):
             raise SystemExit("Privacy check failed in "+label+" rule "+str(rules.index(rule)))
 def source(names,read):
     for name in names:
-        if re.search(r"(?i)(?:^|/)(?:target/|\.env(?:\.|$)|private-audit|signature$|release\.txt$|(?:visible|hidden)\.csv$|report\.json$)|\.(?:dpapi|pfx|pem|key|bak|bin|exe|zip|log|tmp|bundle|pdb)$", name):
+        if re.search(r"(?i)(?:^|/)(?:target/|\.env(?:\.|$)|private-audit|signature$|release\.txt$|(?:visible|hidden)\.csv$|notifications\.(?:json|writing)$|History-[^/]*\.json$|report\.json$)|\.(?:dpapi|pfx|pem|key|bak|bin|exe|zip|log|tmp|bundle|pdb)$", name):
             raise SystemExit("Unexpected tracked file type")
         data=read(name)
         if name=="vendor/eframe/src/native/file_storage.rs":
@@ -34,3 +34,4 @@ if __name__=="__main__":
         check(data,"app",True)
         print("Verified executable SHA256",hashlib.sha256(data).hexdigest())
     print("Privacy checks passed")
+

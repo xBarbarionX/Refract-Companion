@@ -15,7 +15,7 @@ try{
  $sig=[Convert]::ToBase64String($rsa.SignData([Text.Encoding]::ASCII.GetBytes("Refract-x64|$v|$hash"),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1))
  $dir=(New-Item -ItemType Directory -Path $Output -Force).FullName
  [IO.File]::WriteAllBytes("$dir/Refract-Companion.exe",$bytes)
- if($v -eq '2.1.35.0'){
+ if($v -eq '2.1.36.0'){
  $zip=[IO.Compression.ZipFile]::Open("$dir/Refract-Companion-x64.zip",'Create')
  try {
   $entry=$zip.CreateEntry('Refract Companion.exe')

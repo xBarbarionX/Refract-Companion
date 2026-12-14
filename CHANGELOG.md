@@ -1,3 +1,9 @@
+## 2.1.36
+
+- Find missed Companion messages under Notifications → Notification history. Filter local simulations, manual messages and automatic alerts by text, severity, source and date. Copy or export matches and manage retention locally.
+- Update Last keeps one entry with its creation time and edit count. An acknowledgement confirms a reply from Refract only.
+- Update the Windows tray dependencies and remove the unused Linux GTK chain including glib 0.18.5. Add CodeQL and dependency checks. Keep both signed EXE delivery and ZIP compatibility.
+
 ## 2.1.35
 
 Download Refract-Companion.exe directly. The extra ZIP supports automatic upgrades from 2.1.34 during this transition. Subsequent checks select the executable by exact name and verify its signature, digest and version. The Windows release build remaps compiler paths. Publication now checks the source and application for accidental personal data.
@@ -209,6 +215,7 @@ Low and critical defaults are 20% and 10%. Critical must be lower. Simultaneous 
 ## Verification
 
 Windows x64 MSVC, Rust stable. All 19 automated tests passed. The release build used Cargo.lock. See TESTING.md for remaining checks. No live headset result is implied.
+
 
 
 

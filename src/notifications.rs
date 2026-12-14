@@ -60,7 +60,7 @@ fn send_to(p: Value, addr: SocketAddr, timeout: Duration) -> Result<String, Stri
     exchange_on(&mut connect(addr, timeout)?, p)
 }
 fn connect(addr: SocketAddr, timeout: Duration) -> Result<Socket, String> {
-    let stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| e.to_string())?;
+    let stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| format!("Connection failed. {e}"))?;
     stream
         .set_read_timeout(Some(timeout))
         .map_err(|e| e.to_string())?;

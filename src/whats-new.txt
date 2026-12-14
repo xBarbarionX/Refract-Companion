@@ -1,1 +1,1 @@
-Download and run Refract-Companion.exe directly. Updates verify the signed executable before restarting. This release also supports the previous ZIP updater and removes personal build paths.
+Review missed messages in Notifications → Notification history. Search by text, filter by severity, source or date and export selected results. Messages stay on this PC in plain text. Turn off recording or clear saved messages from the same tab. This release also updates the Windows tray library and retains ZIP updater compatibility.

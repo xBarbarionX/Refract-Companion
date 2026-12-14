@@ -25,7 +25,7 @@ fn stamp() -> u128 {
 pub fn root() -> PathBuf {
     crate::path().with_file_name("benchmarks")
 }
-fn now() -> String {
+pub(crate) fn now() -> String {
     let mut d = unsafe { std::mem::zeroed() };
     unsafe { GetLocalTime(&mut d) };
     format!(
