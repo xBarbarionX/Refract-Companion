@@ -1,3 +1,8 @@
+## 2.1.37
+
+- Preview Headset only, Headset + controllers or Full body battery alerts before applying. Keep your thresholds or explicitly reset the included groups.
+- Send a guided headset test, review the transport result and confirm what you saw. Run another test clears the result and waits for a new send.
+
 ## 2.1.36
 
 - Find missed Companion messages under Notifications → Notification history. Filter local simulations, manual messages and automatic alerts by text, severity, source and date. Copy or export matches and manage retention locally.
