@@ -1,1 +1,1 @@
-Review missed messages in Notifications → Notification history. Search by text, filter by severity, source or date and export selected results. Messages stay on this PC in plain text. Turn off recording or clear saved messages from the same tab. This release also updates the Windows tray library and retains ZIP updater compatibility.
+Preview battery alert presets and keep your custom thresholds by default. In Notifications, send one guided headset test, check the Refract response and confirm what you saw in VR.
