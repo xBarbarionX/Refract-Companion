@@ -197,6 +197,7 @@ struct App {
     gpu_limit: f64,
     last_alert: [Option<std::time::Instant>; 2],
     desktop: desktop::Desktop,
+    start_hidden: bool,
 }
 impl App {
     fn new(ctx: &egui::Context) -> Self {
@@ -205,8 +206,8 @@ impl App {
         let cpu_limit = theme.cpu_limit;
         let gpu_limit = theme.gpu_limit;
         let desktop = desktop::Desktop::new(ctx);
-        #[cfg(windows)]
-        if theme.start_in_tray && desktop.tray_ready() && !cfg!(test) {
+        let start_hidden = cfg!(windows) && !cfg!(test) && theme.start_in_tray && desktop.tray_ready();
+        if start_hidden {
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("refract.start-hidden"), true));
         }
         Self {
@@ -258,6 +259,7 @@ impl App {
             gpu_limit,
             last_alert: [None; 2],
             desktop,
+            start_hidden,
         }
     }
 }
@@ -453,7 +455,7 @@ impl eframe::App for App {
     }
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.desktop.update(ctx, frame, self.theme.minimise_to_tray);
-        if let Err(e) = self.placement.update(self.desktop.handle(), ctx) {
+        if let Err(e) = self.placement.update(self.desktop.handle(), ctx, self.start_hidden) {
             self.toast(e, true);
         }
         let was_running = self.bench.running();
@@ -528,7 +530,7 @@ fn main() -> eframe::Result<()> {
         Ok(v) => v,
         Err(e) => {
             if !e.starts_with("Refract Companion is already running")
-                || !std::env::args_os().any(|a| a == "--steamvr-autostart") {
+                || !steamvr_dashboard::launched_by_steamvr() {
                 desktop::show_error(&e);
             }
             return Ok(());

@@ -1,3 +1,8 @@
+## 2.2.1
+
+- Start in system tray no longer shows the desktop window while restoring saved window placement. The saved size and position apply when the window is restored from the tray.
+- When SteamVR starts Companion automatically, wait for an active headset or for the dashboard to close with tracking available before playing the welcome intro. Replay and manual startup retain their previous behavior.
+
 ## 2.2.0
 
 - Open the full Companion settings panel in the SteamVR dashboard, with controller input and three VR-only panel sizes. Turn it on under **Desktop → SteamVR dashboard**.
