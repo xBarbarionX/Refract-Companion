@@ -964,6 +964,19 @@ impl App {
         }
     }
 
+    #[cfg(windows)]
+    fn cpu_access_button(&self, ui: &mut Ui, p: Palette, id: eframe::egui::Id, now: f64) {
+        let waiting = self.sample.libre_status == "Waiting for Windows approval";
+        let queued = ui.data(|d| d.get_temp::<f64>(id)).is_some_and(|start| now - start < 2.5);
+        let label = if waiting { "Waiting for Windows approval" }
+            else if queued { "Requesting access..." } else { "Enable CPU monitoring" };
+        if primary(ui, p, label, !waiting && !queued).clicked() {
+            crate::hardware::libre::request_access();
+            ui.data_mut(|d| d.insert_temp(id, now));
+        }
+        if waiting || queued { ui.ctx().request_repaint_after(std::time::Duration::from_millis(250)); }
+    }
+
     fn cpu_setup(&self, ui: &mut Ui, p: Palette) {
         let s = &self.sample;
         let source = |i: usize, value: Option<f64>| {
@@ -997,7 +1010,22 @@ impl App {
                 p,
             ));
         });
-        let Some((step, start)) = state else { return };
+        let Some((step, start)) = state else {
+            #[cfg(windows)]
+            if crate::hardware::libre::offer_access(
+                &s.libre_detail, s.libre_status, s.elevated_reader,
+                s.cpu_temp.is_some() && s.cpu_power.is_some(),
+            ) {
+                row(ui, p, "CPU reader needs Windows permission",
+                    "Approve CompanionSensors on your Windows desktop. Only the reader gets permission, until you exit Companion.", |ui| {
+                    self.cpu_access_button(ui, p, id.with("requested"), now);
+                });
+                if s.libre_status == "Request cancelled" {
+                    ui.label(small("No access was granted. You can try again or use CPU sensor setup for alternatives.", p));
+                }
+            }
+            return;
+        };
         // 0 = chooser, 1..5 = HWiNFO64, 11..15 = LibreHardwareMonitor.
         let libre = step >= 11;
         let page = step % 10;
@@ -1209,14 +1237,8 @@ impl App {
             });
             #[cfg(windows)]
             if step==14 || step==15 || (step==0 && s.elevated_reader) {
-                let waiting=s.libre_status=="Waiting for Windows approval";
-                if step!=0 && crate::hardware::libre::needs_access(&s.libre_detail){
-                    let queued=ui.data(|d|d.get_temp::<f64>(id.with("requested"))).is_some_and(|start|now-start<2.5);
-                    if primary(ui,p,if waiting{"Waiting for Windows approval"}else if queued{"Requesting access..."}else{"Enable CPU monitoring"},!waiting && !queued).clicked(){
-                        crate::hardware::libre::request_access();
-                        ui.data_mut(|d|d.insert_temp(id.with("requested"),now));
-                        ctx.request_repaint();
-                    }
+                if step!=0 && crate::hardware::libre::offer_access(&s.libre_detail, s.libre_status, s.elevated_reader, ready) {
+                    self.cpu_access_button(ui, p, id.with("requested"), now);
                 }else if s.libre_detail.starts_with("Admin yes |") && !s.libre_detail.contains("Access denied") && s.libre_cpu.iter().any(|x|*x) && s.elevated_reader
                     && ui.button("Return to standard access").clicked(){crate::hardware::libre::retry();}
             }
@@ -1326,11 +1348,6 @@ impl App {
         }
         ui.add_space(if self.theme.compact { 2. } else { 8. });
         self.cpu_setup(ui, p);
-        if self.sample.libre_detail.contains("Access denied (5)")
-            && (self.sample.cpu_temp.is_none() || self.sample.cpu_power.is_none())
-        {
-            ui.label(small("For missing CPU readings, choose CPU sensor setup, then LibreHardwareMonitor. The rest of the dashboard works without extra permissions.",p));
-        }
         let mut selected = self.theme.graph;
         ui.horizontal_wrapped(|ui| {
             ui.label(title("Sensor history", 14., p.ink));

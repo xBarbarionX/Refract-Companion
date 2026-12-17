@@ -1,3 +1,7 @@
+## 2.2.4
+
+- When Windows denies the built-in CPU reader access, use **Overview → Enable CPU monitoring** without going through setup. Windows approval applies only to the reader for this Companion session. The desktop app and SteamVR stay unelevated; no approval prompt is triggered on launch.
+
 ## 2.2.3
 
 - Under **Desktop → Startup and shutdown → Start in system tray**, enable **Only when SteamVR launches Companion** to keep manual, Windows and update launches visible. Existing preferences and the SteamVR shutdown setting are unchanged.
