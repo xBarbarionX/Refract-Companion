@@ -195,6 +195,15 @@ impl Desktop {
             false
         }
     }
+    #[cfg(windows)]
+    pub fn backgrounded(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
+        let hwnd = self.hwnd.load(Ordering::Acquire) as windows_sys::Win32::Foundation::HWND;
+        self.hidden() || (!hwnd.is_null() && unsafe { IsIconic(hwnd) != 0 })
+    }
+    #[cfg(not(windows))]
+    pub fn backgrounded(&self) -> bool { self.hidden() }
     pub fn tray_ready(&self) -> bool {
         self.tray.is_some()
     }
@@ -278,6 +287,7 @@ fn startup_state() -> &'static str {
 }
 #[cfg(windows)]
 fn startup(enable: bool) -> Result<String, String> {
+    if cfg!(feature="dashboard-preview"){return Err("Startup is disabled in the SteamVR preview.".into());}
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")

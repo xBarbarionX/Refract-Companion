@@ -51,6 +51,16 @@ Download only from this repository. The in-app signature protects updates. The s
 
 **In VR** — Open [Refract on Steam](https://store.steampowered.com/app/4188380/), follow the available installation or access options and launch Refract with SteamVR. For battery readings, connect supported devices in SteamVR and turn on **Monitor batteries** in Notifications. Refract is needed to display live alerts in VR. If your installed version lacks notification support, open Refract’s **Properties** in your Steam Library, check **Betas** for the build with notifications and restart Refract. Marco’s December beta also includes Refract’s own performance monitoring.
 
+## Companion dashboard in SteamVR
+
+1. Start SteamVR and Companion. In Companion, open **Desktop → SteamVR dashboard** and turn on **Companion tab**.
+2. In the SteamVR dashboard, open **Refract Companion** to use the same settings and device information available on the desktop. Choose Compact, Comfortable or Large to size the VR panel independently. The tab stays available while the desktop app is minimized or hidden to tray.
+3. To preview the floating welcome message, choose **Replay VR logo** and close the SteamVR dashboard.
+
+Under **Desktop → Startup and shutdown**, **Start with SteamVR** registers Companion in SteamVR’s Startup Overlay Apps. This is separate from the original Refract app and from Windows Startup. **Start in system tray** keeps Companion’s window hidden at launch; double-click the tray icon to restore it. These options are off by default. If you move the portable EXE, disable the old SteamVR entry first and re-enable startup from the EXE in its new location.
+
+The Companion tab works without the separate Refract overlay. Live Refract notifications still require Refract.
+
 ## Notification history
 
 Open **Notifications → Notification history** to review missed Companion messages. Search titles and text, choose severity or source, or enter a local date such as `2026-12-14`. Sorting and date filtering use the latest change. Update Last keeps the original creation time, current text and edit count. Browsing never resends a message.

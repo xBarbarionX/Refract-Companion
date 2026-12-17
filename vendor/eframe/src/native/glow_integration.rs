@@ -594,9 +594,12 @@ impl GlowWinitRunning<'_> {
                 frame_timer.resume();
             }
 
-            self.painter
-                .borrow()
-                .clear(screen_size_in_pixels, clear_color);
+            let hidden = cfg!(target_os = "windows")
+                && !self.integration.is_first_frame()
+                && (window.is_visible() == Some(false) || window.is_minimized() == Some(true));
+            if !hidden {
+                self.painter.borrow().clear(screen_size_in_pixels, clear_color);
+            }
         }
 
         // ------------------------------------------------------------
@@ -647,6 +650,21 @@ impl GlowWinitRunning<'_> {
         let egui_winit = viewport.egui_winit.as_mut().unwrap();
 
         egui_winit.handle_platform_output(&window, platform_output);
+
+        // Keep the GL context available for the app's offscreen dashboard, but do
+        // not block its event loop on desktop vsync while the root HWND is hidden.
+        let skip_hidden_present = cfg!(target_os = "windows")
+            && !integration.is_first_frame()
+            && (window.is_visible() == Some(false) || window.is_minimized() == Some(true))
+            && viewport.actions_requested.is_empty();
+        if skip_hidden_present {
+            for (id, delta) in &textures_delta.set { painter.set_texture(*id, delta); }
+            for id in &textures_delta.free { painter.free_texture(*id); }
+            glutin.handle_viewport_output(event_loop, &integration.egui_ctx, &viewport_output);
+            integration.report_frame_time(frame_timer.total_time_sec());
+            integration.maybe_autosave(app.as_mut(), Some(&window));
+            return Ok(if integration.should_close() { EventResult::Exit } else { EventResult::Wait });
+        }
 
         let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
 

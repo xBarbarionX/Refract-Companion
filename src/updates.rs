@@ -134,13 +134,17 @@ impl Updates {
         }
         u
     }
-    pub fn started(&mut self) {
+    pub fn acknowledge_startup(&mut self) {
         if cfg!(test) {
             return;
         }
         if let Some(token) = self.ack.take() {
             let _ = fs::write(work().join(format!("started-{token}")), b"ok");
         }
+    }
+    pub fn started(&mut self) {
+        if cfg!(test) { return; }
+        self.acknowledge_startup();
         if self.welcome {
             let _ = fs::write(work().join("last-version"), env!("CARGO_PKG_VERSION"));
             self.welcome = false;

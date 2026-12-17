@@ -303,11 +303,19 @@ impl EpiIntegration {
         self.frame.info.cpu_usage = Some(seconds);
     }
 
+    pub fn is_first_frame(&self) -> bool { self.is_first_frame }
+
     pub fn post_rendering(&mut self, window: &winit::window::Window) {
         profiling::function_scope!();
         if std::mem::take(&mut self.is_first_frame) {
             // We keep hidden until we've painted something. See https://github.com/emilk/egui/pull/2279
-            window.set_visible(true);
+            #[cfg(target_os = "windows")]
+            let start_hidden = self.egui_ctx.data(|d| {
+                d.get_temp::<bool>(egui::Id::new("refract.start-hidden")).unwrap_or(false)
+            });
+            #[cfg(not(target_os = "windows"))]
+            let start_hidden = false;
+            if !start_hidden { window.set_visible(true); }
         }
     }
 

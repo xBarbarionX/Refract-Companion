@@ -494,7 +494,7 @@ mod tests {
                         )),
                         ..Default::default()
                     },
-                    |ctx| a.draw_surface(ctx),
+                    |ctx| a.draw_surface(ctx, false),
                 );
                 assert!(output.shapes.iter().any(|s|matches!(&s.shape,Shape::Text(t) if t.galley.text().starts_with("REFRACT COMPANION   /"))));
                 assert!(a.live && a.pending.is_none());
