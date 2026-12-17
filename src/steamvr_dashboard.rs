@@ -22,6 +22,7 @@ extern "C" {
     fn rr_raw(api: *mut c_void, handle: u64, rgba: *const u8, w: u32, h: u32) -> i32;
     fn rr_texture(api: *mut c_void, handle: u64, id: u32) -> i32;
     fn rr_width(api: *mut c_void, handle: u64, width: f32) -> i32;
+    fn rr_intro_tracking(api: *mut c_void) -> i32;
     fn rr_dashboard_open(api: *mut c_void) -> i32;
     fn rr_visible(api: *mut c_void, handle: u64) -> i32;
     fn rr_active(api: *mut c_void, main: u64) -> i32;
@@ -32,9 +33,9 @@ extern "C" {
 }
 
 struct Session {
-    _lib: Library, stop: Shutdown, table: *mut c_void,
+    _lib: Library, stop: Shutdown, table: *mut c_void, system: *mut c_void,
     main: u64, icon: u64, splash: u64, attached: Instant, splash_started: Option<Instant>,
-    splash_done: bool, splash_visibility_logged: bool, initialized: bool, width: Option<u8>, room_ready: Option<Instant>,
+    splash_done: bool, splash_visibility_logged: bool, initialized: bool, width: Option<u8>, room_ready: Option<Instant>, dashboard_seen: bool,
 }
 impl Session {
     // All OpenVR calls and shutdown happen under VR_LOCK on the app thread.
@@ -50,8 +51,10 @@ impl Session {
             if error != 0 { return None; }
             let table = get(c"FnTable:IVROverlay_029".as_ptr().cast(), &mut error);
             let overlay_error = error;
-            let mut s = Self { _lib: lib, stop, table, main: 0, icon: 0, splash: 0,
-                attached: Instant::now(), splash_started: None, splash_done: false, splash_visibility_logged: false, initialized: false, width: None, room_ready: None };
+            let system = get(c"FnTable:IVRSystem_026".as_ptr().cast(), &mut error);
+            let system = if error == 0 { system } else { std::ptr::null_mut() };
+            let mut s = Self { _lib: lib, stop, table, system, main: 0, icon: 0, splash: 0,
+                attached: Instant::now(), splash_started: None, splash_done: false, splash_visibility_logged: false, initialized: false, width: None, room_ready: None, dashboard_seen: false };
             if table.is_null() || overlay_error != 0 || rr_create(table, &mut s.main, &mut s.icon) != 0 { return None; }
             if rr_raw(table, s.icon, include_bytes!("icon.rgba").as_ptr(), 32, 32) != 0 { return None; }
             trace("dashboard created");
@@ -335,14 +338,23 @@ impl Host {
                 } else { s.stop_splash(); }
             } else if !s.splash_done || self.manual_until.is_some() {
                 let manual = self.manual_until.is_some();
-                let deadline = self.manual_until.unwrap_or(s.attached + Duration::from_secs(12));
+                let mode = if manual { IntroMode::Replay } else if launched_by_steamvr() {
+                    IntroMode::SteamVr
+                } else { IntroMode::Ordinary };
+                let deadline = self.manual_until.unwrap_or(s.attached + intro_timeout(mode));
                 let dashboard_open = unsafe { rr_dashboard_open(s.table) } != 0;
-                if dashboard_open { s.room_ready = None; }
-                else if s.room_ready.is_none() { s.room_ready = Some(now); }
+                s.dashboard_seen |= dashboard_open;
+                let tracking = if mode == IntroMode::SteamVr && !dashboard_open {
+                    unsafe { rr_intro_tracking(s.system) }
+                } else { 0 };
+                if !intro_room_available(mode, dashboard_open, s.dashboard_seen, tracking) {
+                    s.room_ready = None;
+                } else if s.room_ready.is_none() { s.room_ready = Some(now); }
                 let ready = s.room_ready.is_some_and(|t| now.saturating_duration_since(t) >= Duration::from_millis(600));
                 let status = playback_step(None, 1.95, self.intro_played, app.theme.steamvr_reduce_motion, manual, ready);
                 if now >= deadline || matches!(status, LogoStep::Stop) {
                     if manual { app.toast("Logo replay expired. Try again with the dashboard closed.", true); }
+                    if now >= deadline { trace("intro skipped: SteamVR room never became ready"); }
                     self.manual_until = None;
                     s.stop_splash();
                 } else if matches!(status, LogoStep::Show) {
@@ -387,6 +399,30 @@ impl Host {
 }
 
 
+pub(crate) fn launched_by_steamvr() -> bool {
+    static VALUE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *VALUE.get_or_init(|| std::env::args_os().any(|arg| arg == "--steamvr-autostart"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IntroMode { Ordinary, SteamVr, Replay }
+
+fn intro_timeout(mode: IntroMode) -> Duration {
+    Duration::from_secs(match mode {
+        IntroMode::Ordinary => 12,
+        IntroMode::SteamVr => 600,
+        IntroMode::Replay => 30,
+    })
+}
+
+fn intro_room_available(mode: IntroMode, dashboard_open: bool, dashboard_seen: bool, tracking: i32) -> bool {
+    if dashboard_open { return false; }
+    if mode != IntroMode::SteamVr { return true; }
+    // A dashboard dismissal is direct interaction. Without it, do not play
+    // merely because vrserver is running or a headset is parked and tracked.
+    tracking == 2 || (dashboard_seen && tracking != 0)
+}
+
 // Helpers exercised without SteamVR so timing and short presses can regress safely.
 #[derive(Debug, PartialEq)]
 enum LogoStep { Wait, Show, Fade(f32), Stop }
@@ -419,6 +455,16 @@ mod timing_tests {
         assert_eq!(playback_step(None, 1.95, false, true, false, true), LogoStep::Stop);
         assert_eq!(playback_step(None, 1.95, true, true, true, false), LogoStep::Wait);
         assert_eq!(playback_step(None, 1.95, true, true, true, true), LogoStep::Show);
+    }
+    #[test]
+    fn steamvr_autostart_waits_past_the_old_cutoff_for_the_room() {
+        assert!(intro_timeout(IntroMode::SteamVr) > Duration::from_secs(120));
+        assert!(!intro_room_available(IntroMode::SteamVr, true, true, 2));
+        assert!(!intro_room_available(IntroMode::SteamVr, false, false, 1));
+        assert!(!intro_room_available(IntroMode::SteamVr, false, true, 0));
+        assert!(intro_room_available(IntroMode::SteamVr, false, true, 1));
+        assert!(intro_room_available(IntroMode::SteamVr, false, false, 2));
+        assert!(intro_room_available(IntroMode::Replay, false, false, 0));
     }
     #[test]
     fn quick_press_gets_a_distinct_release_frame() {

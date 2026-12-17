@@ -35,7 +35,7 @@ pub struct Placement {
     dirty: Option<Instant>,
 }
 impl Placement {
-    pub fn update(&mut self, h: HWND, ctx: &eframe::egui::Context) -> Result<(), String> {
+    pub fn update(&mut self, h: HWND, ctx: &eframe::egui::Context, start_hidden: bool) -> Result<(), String> {
         if h.is_null() {
             return Ok(());
         }
@@ -46,6 +46,11 @@ impl Placement {
                 return Ok(());
             }
             if !self.started {
+                // SetWindowPlacement with SW_SHOWNORMAL/MAXIMIZED reveals the HWND.
+                // Apply the saved bounds on explicit tray restore, not at hidden launch.
+                if defer_initial_placement(start_hidden, IsWindowVisible(h) != 0) {
+                    return Ok(());
+                }
                 self.started = true;
                 if let Some(pos) = fs::read(file())
                     .ok()
@@ -137,4 +142,16 @@ fn negative_monitor_and_invalid_bounds() {
         serde_json::from_slice::<Position>(&serde_json::to_vec(&pos).unwrap()).unwrap(),
         pos
     );
+}
+
+
+fn defer_initial_placement(start_hidden: bool, window_visible: bool) -> bool {
+    start_hidden && !window_visible
+}
+
+#[test]
+fn saved_placement_waits_until_a_tray_launch_is_restored() {
+    assert!(defer_initial_placement(true, false));
+    assert!(!defer_initial_placement(true, true));
+    assert!(!defer_initial_placement(false, false));
 }

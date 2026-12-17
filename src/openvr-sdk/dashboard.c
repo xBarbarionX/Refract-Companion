@@ -98,3 +98,15 @@ int rr_startup_binary(void* api,const char* key,char* output,uint32_t capacity) 
        EVRApplicationProperty_VRApplicationProperty_BinaryPath_String,output,capacity,&err);
   return err==EVRApplicationError_VRApplicationError_None && size>0 && size<=capacity;
 }
+
+
+int rr_intro_tracking(void* api) {
+  if(!api) return -1;
+  struct VR_IVRSystem_FnTable* sys=(struct VR_IVRSystem_FnTable*)api;
+  struct TrackedDevicePose_t pose={0};
+  sys->GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin_TrackingUniverseStanding,0,&pose,1);
+  if(!pose.bPoseIsValid || !pose.bDeviceIsConnected) return 0;
+  EDeviceActivityLevel activity=sys->GetTrackedDeviceActivityLevel(0);
+  return (activity==EDeviceActivityLevel_k_EDeviceActivityLevel_UserInteraction ||
+          activity==EDeviceActivityLevel_k_EDeviceActivityLevel_UserInteraction_Timeout) ? 2 : 1;
+}

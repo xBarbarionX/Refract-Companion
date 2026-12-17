@@ -1,1 +1,1 @@
-Use the full Companion dashboard in SteamVR, choose a VR panel size, and replay the sharper welcome intro. Optional SteamVR startup and start-in-tray controls are under Desktop. The VR panel stays active when the Windows window is minimized or hidden.
+Fix startup in the system tray and make the SteamVR welcome intro wait for the headset and dashboard to be ready. No settings reset needed.
