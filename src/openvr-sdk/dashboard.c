@@ -12,6 +12,26 @@ int rr_server(void) {
   }
   CloseHandle(s); return found;
 }
+// Keep a handle to this exact server so a quick restart cannot mask its exit.
+void* rr_server_process(void) {
+  DWORD session;
+  if(!ProcessIdToSessionId(GetCurrentProcessId(),&session)) return NULL;
+  PROCESSENTRY32W entry={0}; entry.dwSize=sizeof(entry);
+  HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
+  if(snapshot==INVALID_HANDLE_VALUE) return NULL;
+  HANDLE server=NULL;
+  for(BOOL more=Process32FirstW(snapshot,&entry);more;more=Process32NextW(snapshot,&entry)) {
+    DWORD other;
+    if(lstrcmpiW(entry.szExeFile,L"vrserver.exe")!=0 ||
+       !ProcessIdToSessionId(entry.th32ProcessID,&other) || other!=session) continue;
+    server=OpenProcess(SYNCHRONIZE,FALSE,entry.th32ProcessID);
+    if(server) break;
+  }
+  CloseHandle(snapshot);
+  return server;
+}
+int rr_server_exited(void* server) { return WaitForSingleObject(server,0)==WAIT_OBJECT_0; }
+void rr_server_release(void* server) { CloseHandle(server); }
 int rr_create(void* api,uint64_t* main,uint64_t* icon) {
   int r=TABLE->CreateDashboardOverlay("org.xbarbarionx.refractcompanion.dashboard","Refract Companion",main,icon);
   if(r) return r;
