@@ -318,8 +318,7 @@ fn scan() -> Batch {
 }
 
 #[cfg(windows)]
-fn scan() -> Batch {
-    use libloading::Library;
+pub(crate) fn runtime_dll() -> Result<std::path::PathBuf, String> {
     use std::path::PathBuf;
     let paths = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA unavailable")?)
         .join("openvr/openvrpaths.vrpath");
@@ -327,7 +326,7 @@ fn scan() -> Batch {
         &std::fs::read(paths).map_err(|_| "Start SteamVR to register its runtime")?,
     )
     .map_err(|_| "Invalid OpenVR runtime settings")?;
-    let dll = config["runtime"]
+    config["runtime"]
         .as_array()
         .ok_or("No OpenVR runtime")?
         .iter()
@@ -336,10 +335,17 @@ fn scan() -> Batch {
         .filter(|p| p.is_absolute())
         .map(|p| p.join("bin/win64/openvr_api.dll"))
         .find(|p| p.is_file())
-        .ok_or("SteamVR win64 OpenVR DLL unavailable")?;
+        .ok_or_else(|| "SteamVR win64 OpenVR DLL unavailable".into())
+}
+#[cfg(windows)]
+fn scan() -> Batch {
+    use libloading::Library;
+    use crate::steamvr_dashboard::{VR_LOCK, OVERLAY_OWNS_VR};
+    let _guard=VR_LOCK.lock().unwrap_or_else(|p|p.into_inner());
+    let dll=runtime_dll()?;
     // Only use the registered runtime, never search the current directory.
     let lib = unsafe { Library::new(dll) }.map_err(|e| e.to_string())?;
-    unsafe { read_system(&lib) }
+    unsafe { read_system(&lib, !OVERLAY_OWNS_VR.load(std::sync::atomic::Ordering::Acquire)) }
 }
 #[cfg(windows)]
 #[repr(C)]
@@ -355,7 +361,7 @@ struct System {
     string: unsafe extern "system" fn(u32, i32, *mut u8, u32, *mut i32) -> u32,
 }
 #[cfg(windows)]
-unsafe fn read_system(lib: &libloading::Library) -> Batch {
+unsafe fn read_system(lib: &libloading::Library, owns_session: bool) -> Batch {
     type Shutdown = unsafe extern "C" fn();
     struct Guard(Shutdown);
     impl Drop for Guard {
@@ -375,11 +381,11 @@ unsafe fn read_system(lib: &libloading::Library) -> Batch {
         )
         .map_err(|e| e.to_string())?;
     let mut err = 0;
-    init(&mut err, 3); // VRApplication_Background never starts SteamVR
-    if err != 0 {
-        return Err(format!("Waiting for SteamVR (OpenVR {err})"));
-    }
-    let _guard = Guard(*stop);
+    let _guard = if owns_session {
+        init(&mut err, 3); // VRApplication_Background never starts SteamVR
+        if err != 0 { return Err(format!("Waiting for SteamVR (OpenVR {err})")); }
+        Some(Guard(*stop))
+    } else { None };
     let ptr = get(c"FnTable:IVRSystem_022".as_ptr().cast(), &mut err);
     if err != 0 || ptr.is_null() {
         return Err("IVRSystem_022 unavailable".into());

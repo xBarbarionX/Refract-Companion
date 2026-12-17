@@ -101,7 +101,7 @@ fn mix(a: Color32, b: Color32, f: f32) -> Color32 {
 }
 
 impl Palette {
-    fn new(t: &Theme) -> Self {
+    pub(crate) fn new(t: &Theme) -> Self {
         let (canvas, rail, surface, hover, border, ink, muted) = if t.dark {
             (
                 [11, 12, 15],
@@ -653,7 +653,7 @@ fn navigation(ctx: &Context, p: Palette, base: Rect, page: &mut usize) -> f32 {
 }
 
 impl App {
-    pub(super) fn draw_surface(&mut self, ctx: &Context) {
+    pub(super) fn draw_surface(&mut self, ctx: &Context, headset: bool) {
         if self.updates.welcome {
             self.guide.updated = true;
         }
@@ -730,7 +730,7 @@ impl App {
         if self.bench.running() {
             self.guide.splash = false;
         }
-        if self.guide.launch(ctx, p) || (!self.bench.running() && self.preview_tour(ctx, p)) {
+        if (!headset && self.guide.launch(ctx, p)) || (!self.bench.running() && self.preview_tour(ctx, p)) {
             return;
         }
         if self.bench.running() || self.page != 2 {
@@ -2329,6 +2329,97 @@ impl App {
         if let Some(r) = self.desktop.ui(ui, ctx, p) {
             self.report(r.map_err(|e| format!("Startup change failed: {e}")));
         }
+        #[cfg(windows)]
+        {
+            heading(ui, "Startup and shutdown", p);
+            let status = self.vr_startup.status().to_owned();
+            row(ui, p, "Start with SteamVR", &status, |ui| {
+                let enabled = self.vr_startup.enabled();
+                if primary(ui, p, if enabled { "Disable" } else { "Enable" }, true).clicked() {
+                    self.vr_startup.request(!enabled);
+                    ctx.request_repaint();
+                }
+                if ui.button("Refresh").clicked() {
+                    self.vr_startup.refresh();
+                    ctx.request_repaint();
+                }
+            });
+            self.vr_startup.inspect_if_due(ctx);
+            let mut start_hidden = self.theme.start_in_tray;
+            row(ui, p, "Start in system tray",
+                "Keep the window hidden when you open Companion. Use the tray icon to restore it.", |ui| {
+                toggle(ui, p, &mut start_hidden, "Start Companion in the system tray", self.desktop.tray_ready());
+            });
+            if start_hidden != self.theme.start_in_tray {
+                let mut stored = self.saved.clone();
+                stored.start_in_tray = start_hidden;
+                match super::save(&stored) {
+                    Ok(()) => { self.theme.start_in_tray = start_hidden; self.saved = stored; }
+                    Err(e) => self.toast(format!("Could not save startup preference: {e}"), true),
+                }
+            }
+            self.steamvr_settings(ui, p, ctx);
+        }
+    }
+
+    #[cfg(windows)]
+    fn steamvr_settings(&mut self, ui: &mut Ui, p: Palette, ctx: &Context) {
+        heading(ui, "SteamVR dashboard", p);
+        let mut enabled = self.theme.steamvr_dashboard;
+        let mut show_intro = !self.theme.steamvr_reduce_motion;
+        let mut size = self.theme.steamvr_size.min(2);
+        row(ui, p, "Companion tab",
+            "Open the same Companion controls inside SteamVR.", |ui| {
+            toggle(ui, p, &mut enabled, "Enable Companion's SteamVR dashboard", true);
+        });
+        card(p).inner_margin(Margin::symmetric(12, 9)).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(title("VR panel size", 12.5, p.ink));
+            ui.label(small("Change the SteamVR panel only. Your Windows window stays the same.", p));
+            ui.add_space(3.);
+            ui.horizontal_wrapped(|ui| {
+                for (index, label) in ["Compact", "Comfortable", "Large"].into_iter().enumerate() {
+                    let chosen = size == index as u8;
+                    let r = ui.add_enabled(enabled, Button::new(title(label, 12.0,
+                        if chosen { p.active_ink } else { p.ink }))
+                        .selected(chosen)
+                        .fill(if chosen { p.selected } else { p.rail })
+                        .stroke(Stroke::new(1_f32, if chosen { p.accent } else { p.border }))
+                        .corner_radius(p.radius.min(7))
+                        .min_size(vec2(70., 32.)));
+                    if r.clicked() { size = index as u8; }
+                }
+            });
+        });
+        row(ui, p, "Play startup intro",
+            "Show the animated Companion logo and welcome message in your view.", |ui| {
+            toggle(ui, p, &mut show_intro, "Play the SteamVR startup intro", enabled);
+        });
+        row(ui, p, "Preview the intro",
+            "Close the SteamVR dashboard after choosing Replay to see it.", |ui| {
+            if primary(ui, p, "Replay VR logo", enabled).clicked() {
+                self.steamvr_replay = true;
+                self.toast("Intro queued. Close the SteamVR dashboard to watch.", false);
+                ctx.request_repaint();
+            }
+        });
+        if enabled != self.theme.steamvr_dashboard
+            || !show_intro != self.theme.steamvr_reduce_motion
+            || size != self.theme.steamvr_size {
+            let mut stored = self.saved.clone();
+            stored.steamvr_dashboard = enabled;
+            stored.steamvr_reduce_motion = !show_intro;
+            stored.steamvr_size = size;
+            match super::save(&stored) {
+                Ok(()) => {
+                    self.saved = stored;
+                    self.theme.steamvr_dashboard = enabled;
+                    self.theme.steamvr_reduce_motion = !show_intro;
+                    self.theme.steamvr_size = size;
+                }
+                Err(e) => self.toast(format!("Could not save dashboard preferences: {e}"), true),
+            }
+        }
     }
 
     fn about(&mut self, ui: &mut Ui, p: Palette) {
@@ -2397,7 +2488,7 @@ impl App {
         }
         heading(ui, "Updates", p);
         let safe = self.snapshot() == self.saved && !self.bench.running() && self.pending.is_none();
-        card(p).show(ui, |ui| self.updates.ui(ui, safe));
+        if !cfg!(feature="dashboard-preview") {card(p).show(ui, |ui| self.updates.ui(ui, safe));}
         heading(ui, "Community", p);
         ui.horizontal_wrapped(|ui| {
             ui.hyperlink_to(
@@ -2527,7 +2618,7 @@ mod tests {
         assert_eq!(app.toasts.len(), 2);
         assert!(app.toasts.back().unwrap().1);
         assert!(app.pending.is_none());
-        let _ = ctx.run(Default::default(), |ctx| app.draw_surface(ctx));
+        let _ = ctx.run(Default::default(), |ctx| app.draw_surface(ctx, false));
     }
     #[test]
     fn manual_target_survives_automatic_ack_then_expires() {
@@ -2609,7 +2700,7 @@ mod tests {
                 app.theme.scale = if dark { 1.0 } else { 1.5 };
                 for (page, name) in PAGES.iter().enumerate() {
                     app.page = page;
-                    let output = ctx.run(input(), |ctx| app.draw_surface(ctx));
+                    let output = ctx.run(input(), |ctx| app.draw_surface(ctx, false));
                     assert!(!output.shapes.is_empty(), "{} was blank", name);
                 }
             }
@@ -3048,7 +3139,7 @@ fn overview_preview_clicks_and_history_isolation() {
                 events,
                 ..Default::default()
             },
-            |ctx| a.draw_surface(ctx),
+            |ctx| a.draw_surface(ctx, false),
         )
     };
     let click = |a: &mut App, label: &str, preview: bool| {

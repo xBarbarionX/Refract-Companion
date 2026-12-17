@@ -1,3 +1,10 @@
+## 2.2.0
+
+- Open the full Companion settings panel in the SteamVR dashboard, with controller input and three VR-only panel sizes. Turn it on under **Desktop → SteamVR dashboard**.
+- Play or replay a sharp, headset-following version of the Companion startup logo and welcome message. Startup playback can be skipped independently.
+- Optionally start Companion with SteamVR, or start in the Windows system tray. Neither setting is enabled by default, and Windows startup is unchanged.
+- Keep active VR controls responsive while the desktop window is minimized or hidden to tray. Refract itself is still needed to display live Refract notifications.
+
 ## 2.1.37
 
 - Preview Headset only, Headset + controllers or Full body battery alerts before applying. Keep your thresholds or explicitly reset the included groups.

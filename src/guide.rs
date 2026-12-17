@@ -97,10 +97,16 @@ impl Guide {
             start: None,
         }
     }
+    #[cfg(windows)]
+    pub(crate) fn startup_snapshot(&self) -> Self {
+        Self { demo: None, start: None, splash: true, updated: self.updated,
+            first: self.first, preview: false, list_start: None, finished: false,
+            step: None, locate: false }
+    }
     pub(super) fn index(&self) -> Option<usize> {
         self.step
     }
-    fn reveal(&self) -> f32 {
+    pub(crate) fn reveal(&self) -> f32 {
         if self.finished {
             2.95
         } else if self.first {
@@ -109,7 +115,7 @@ impl Guide {
             1.95
         }
     }
-    fn logo(&self, ctx: &Context, p: Palette, elapsed: f32) {
+    pub(crate) fn logo(&self, ctx: &Context, p: Palette, elapsed: f32, background: bool) {
         let ease = |v: f32| {
             let x = v.clamp(0., 1.);
             x * x * (3. - 2. * x)
@@ -122,12 +128,12 @@ impl Guide {
             egui::Order::Tooltip,
             egui::Id::new("launch"),
         ));
-        paint.rect_filled(
+        if background { paint.rect_filled(
             bounds,
             0.,
             p.canvas
                 .gamma_multiply(1. - ease((elapsed - self.reveal()) / 0.42)),
-        );
+        ); }
         if opacity <= 0. {
             return;
         }
@@ -276,7 +282,7 @@ impl Guide {
             return false;
         }
         ctx.request_repaint();
-        self.logo(ctx, p, elapsed);
+        self.logo(ctx, p, elapsed, true);
         elapsed < self.reveal()
     }
     pub(super) fn sync(&mut self, page: usize) {
@@ -531,7 +537,7 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ctx| app.draw_surface(ctx),
+            |ctx| app.draw_surface(ctx, false),
         )
     }
     fn click(ctx: &Context, app: &mut App, label: &str) {

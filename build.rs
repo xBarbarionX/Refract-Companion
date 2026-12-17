@@ -1,6 +1,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=src/Companion.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rerun-if-changed=src/openvr-sdk");
+        cc::Build::new().warnings(false).file("src/openvr-sdk/dashboard.c").compile("rr_dashboard");
         println!("cargo:rerun-if-changed=src/libre");
         let compiler = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap())
             .join(r"Microsoft.NET\Framework64\v4.0.30319\csc.exe");

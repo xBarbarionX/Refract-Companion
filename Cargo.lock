@@ -2207,9 +2207,11 @@ dependencies = [
 
 [[package]]
 name = "refract-companion"
-version = "2.1.37"
+version = "2.2.0"
 dependencies = [
+ "cc",
  "eframe",
+ "egui_glow",
  "libloading",
  "nvml-wrapper",
  "raw-window-handle",

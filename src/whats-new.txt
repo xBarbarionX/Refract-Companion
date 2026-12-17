@@ -1,1 +1,1 @@
-Preview battery alert presets and keep your custom thresholds by default. In Notifications, send one guided headset test, check the Refract response and confirm what you saw in VR.
+Use the full Companion dashboard in SteamVR, choose a VR panel size, and replay the sharper welcome intro. Optional SteamVR startup and start-in-tray controls are under Desktop. The VR panel stays active when the Windows window is minimized or hidden.

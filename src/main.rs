@@ -1,6 +1,10 @@
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, any(not(debug_assertions), feature = "dashboard-preview")), windows_subsystem = "windows")]
 use eframe::egui;
 mod battery;
+#[cfg(windows)]
+mod steamvr_dashboard;
+#[cfg(windows)]
+mod steamvr_startup;
 mod bench;
 mod desktop;
 mod hardware;
@@ -16,6 +20,9 @@ use std::{fs, path::PathBuf};
 #[serde(default)]
 struct Theme {
     live_transport: bool,
+    steamvr_dashboard: bool,
+    steamvr_reduce_motion: bool,
+    steamvr_size: u8,
     temperature_alerts: bool,
     battery: battery::Config,
     dark: bool,
@@ -33,12 +40,16 @@ struct Theme {
     cpu_limit: f64,
     gpu_limit: f64,
     minimise_to_tray: bool,
+    start_in_tray: bool,
     cooldown_secs: u64,
 }
 impl Default for Theme {
     fn default() -> Self {
         Self {
             live_transport: false,
+            steamvr_dashboard: cfg!(feature = "dashboard-preview"),
+            steamvr_reduce_motion: false,
+            steamvr_size: 1,
             temperature_alerts: false,
             battery: Default::default(),
             dark: true,
@@ -56,6 +67,7 @@ impl Default for Theme {
             cpu_limit: 85.0,
             gpu_limit: 85.0,
             minimise_to_tray: true,
+            start_in_tray: false,
             cooldown_secs: 120,
         }
     }
@@ -63,6 +75,7 @@ impl Default for Theme {
 impl Theme {
     fn clean(mut self) -> Self {
         self.battery.clean();
+        self.steamvr_size = self.steamvr_size.min(2);
         self.scale = self.scale.clamp(0.8, 1.5);
         self.spacing = self.spacing.clamp(4.0, 20.0);
         self.rounding = self.rounding.min(20);
@@ -90,7 +103,7 @@ fn path() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("RefractCompanionRust")
+        .join(if cfg!(feature = "dashboard-preview") { "RefractCompanionSteamVRPreview" } else { "RefractCompanionRust" })
         .join("theme.json")
 }
 fn read_theme(p: &std::path::Path) -> Option<Theme> {
@@ -150,6 +163,13 @@ struct App {
     placement: placement::Placement,
     bench: bench::Panel,
     monitor: battery::Monitor,
+    #[cfg(windows)]
+    steamvr: steamvr_dashboard::Host,
+    #[cfg(windows)]
+    steamvr_replay: bool,
+    #[cfg(windows)]
+    vr_startup: steamvr_startup::Control,
+    #[cfg(windows)]
     socket: Option<notifications::Socket>,
     expires: Option<std::time::Instant>,
     toasts: VecDeque<(String, bool, std::time::Instant, std::time::Instant)>,
@@ -184,6 +204,11 @@ impl App {
         let theme = load();
         let cpu_limit = theme.cpu_limit;
         let gpu_limit = theme.gpu_limit;
+        let desktop = desktop::Desktop::new(ctx);
+        #[cfg(windows)]
+        if theme.start_in_tray && desktop.tray_ready() && !cfg!(test) {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("refract.start-hidden"), true));
+        }
         Self {
             journal: journal::History::load(),
             updates: updates::Updates::load(),
@@ -196,6 +221,13 @@ impl App {
                 surface::Guide::new()
             },
             monitor: Default::default(),
+            #[cfg(windows)]
+            steamvr: Default::default(),
+            #[cfg(windows)]
+            steamvr_replay: false,
+            #[cfg(windows)]
+            vr_startup: Default::default(),
+            #[cfg(windows)]
             socket: None,
             expires: None,
             toasts: Default::default(),
@@ -225,7 +257,7 @@ impl App {
             cpu_limit,
             gpu_limit,
             last_alert: [None; 2],
-            desktop: desktop::Desktop::new(ctx),
+            desktop,
         }
     }
 }
@@ -298,6 +330,13 @@ impl App {
             manual: false,
             deadline: std::time::Instant::now() + Duration::from_secs(8),
         });
+    }
+    #[cfg(windows)]
+    fn service_steamvr(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let mut host = std::mem::replace(&mut self.steamvr, steamvr_dashboard::Host::default());
+        host.tick(self, ctx, frame);
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("refract.active-vr-surface"), host.needs_fast_tick()));
+        self.steamvr = host;
     }
     fn temperature_warning(&mut self, now: std::time::Instant) -> Option<serde_json::Value> {
         let mut hot = Vec::new();
@@ -407,6 +446,8 @@ impl App {
 }
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        #[cfg(windows)]
+        self.steamvr.shutdown();
         let _ = self.placement.flush();
         self.rx.shutdown();
     }
@@ -433,6 +474,8 @@ impl eframe::App for App {
             self.toast(status, false);
         }
         if self.updates.installing {
+            #[cfg(windows)]
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("refract.active-vr-surface"), false));
             ctx.request_repaint_after(Duration::from_millis(80));
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.centered_and_justified(|ui| ui.heading("Preparing to restart..."));
@@ -440,6 +483,16 @@ impl eframe::App for App {
             return;
         }
         self.service();
+        #[cfg(windows)]
+        {
+            self.service_steamvr(ctx, frame);
+            if let Some(result) = self.vr_startup.service() {
+                match result {
+                    Ok(message) => self.toast(message, false),
+                    Err(message) => self.toast(message, true),
+                }
+            }
+        }
         if self.alerts && self.pending.is_none() {
             if let Some(p) = self.temperature_warning(std::time::Instant::now()) {
                 if self.live {
@@ -461,11 +514,12 @@ impl eframe::App for App {
             2000
         }));
         // Hidden servicing is scheduled by the event loop. Never sleep on the UI thread.
-        if self.desktop.hidden() {
+        if self.desktop.backgrounded() {
+            if !cfg!(feature = "dashboard-preview") { self.updates.acknowledge_startup(); }
             return;
         }
-        self.draw_surface(ctx);
-        self.updates.started();
+        self.draw_surface(ctx, false);
+        if !cfg!(feature="dashboard-preview") { self.updates.started(); }
     }
 }
 fn main() -> eframe::Result<()> {
@@ -473,12 +527,15 @@ fn main() -> eframe::Result<()> {
     let _instance = match desktop::Instance::acquire() {
         Ok(v) => v,
         Err(e) => {
-            desktop::show_error(&e);
+            if !e.starts_with("Refract Companion is already running")
+                || !std::env::args_os().any(|a| a == "--steamvr-autostart") {
+                desktop::show_error(&e);
+            }
             return Ok(());
         }
     };
     eframe::run_native(
-        "Refract Companion",
+        if cfg!(feature="dashboard-preview") {"Refract Companion - SteamVR Preview"} else {"Refract Companion"},
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
                 .with_icon(egui::IconData {

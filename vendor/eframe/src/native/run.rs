@@ -3,6 +3,16 @@ use std::time::Instant;
 #[cfg(target_os = "windows")]
 const HIDDEN_REPAINT_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
 
+#[cfg(target_os = "windows")]
+fn hidden_tick_interval(active_offscreen_surface: bool) -> std::time::Duration {
+    if active_offscreen_surface {
+        std::time::Duration::from_millis(16)
+    } else {
+        HIDDEN_REPAINT_INTERVAL
+    }
+}
+
+
 use winit::{
     application::ApplicationHandler,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
@@ -197,7 +207,11 @@ impl<T: WinitApp> WinitAppWrapper<T> {
     fn repaint_deadline(&self, _id: WindowId, when: Instant) -> Instant {
         #[cfg(target_os = "windows")]
         if self.hidden(_id) {
-            return when.max(Instant::now() + HIDDEN_REPAINT_INTERVAL);
+            let active_surface = self.winit_app.egui_ctx().is_some_and(|ctx| {
+                ctx.data(|d| d.get_temp::<bool>(egui::Id::new("refract.active-vr-surface")).unwrap_or(false))
+            });
+            let interval = hidden_tick_interval(active_surface);
+            return when.max(Instant::now() + interval);
         }
         when
     }
