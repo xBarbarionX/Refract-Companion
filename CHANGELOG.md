@@ -1,3 +1,7 @@
+## 2.2.2
+
+- When **Start with SteamVR** is enabled, Companion now exits when SteamVR closes, even if you opened Companion yourself or left it in the tray. With that setting off, Companion stays open.
+
 ## 2.2.1
 
 - Start in system tray no longer shows the desktop window while restoring saved window placement. The saved size and position apply when the window is restored from the tray.

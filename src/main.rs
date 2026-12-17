@@ -5,6 +5,8 @@ mod battery;
 mod steamvr_dashboard;
 #[cfg(windows)]
 mod steamvr_startup;
+#[cfg(any(windows, test))]
+mod steamvr_lifecycle;
 mod bench;
 mod desktop;
 mod hardware;
@@ -170,6 +172,8 @@ struct App {
     #[cfg(windows)]
     vr_startup: steamvr_startup::Control,
     #[cfg(windows)]
+    vr_lifecycle: steamvr_lifecycle::windows::Lifecycle,
+    #[cfg(windows)]
     socket: Option<notifications::Socket>,
     expires: Option<std::time::Instant>,
     toasts: VecDeque<(String, bool, std::time::Instant, std::time::Instant)>,
@@ -228,6 +232,8 @@ impl App {
             steamvr_replay: false,
             #[cfg(windows)]
             vr_startup: Default::default(),
+            #[cfg(windows)]
+            vr_lifecycle: Default::default(),
             #[cfg(windows)]
             socket: None,
             expires: None,
@@ -487,12 +493,27 @@ impl eframe::App for App {
         self.service();
         #[cfg(windows)]
         {
+            use steamvr_lifecycle::windows::Poll;
+            match self.vr_lifecycle.poll(ctx) {
+                Poll::Exit => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
+                Poll::Connected => self.vr_startup.refresh(),
+                Poll::NoChange => {}
+            }
+            if self.vr_lifecycle.connected() { self.vr_startup.inspect_if_due(ctx); }
             self.service_steamvr(ctx, frame);
             if let Some(result) = self.vr_startup.service() {
                 match result {
                     Ok(message) => self.toast(message, false),
                     Err(message) => self.toast(message, true),
                 }
+            }
+            if self.vr_lifecycle.connected() {
+                self.vr_lifecycle.rule.observe(self.vr_startup.take_observed());
+            } else {
+                let _ = self.vr_startup.take_observed();
             }
         }
         if self.alerts && self.pending.is_none() {

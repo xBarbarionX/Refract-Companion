@@ -24,6 +24,7 @@ pub(crate) struct Control {
     error: Option<String>,
     request: Option<Action>,
     checked: Option<Instant>,
+    observed: Option<bool>,
 }
 
 impl Control {
@@ -40,11 +41,15 @@ impl Control {
         }
     }
 
+    pub(crate) fn take_observed(&mut self) -> Option<bool> {
+        self.observed.take()
+    }
+
     pub(crate) fn enabled(&self) -> bool { self.state == Some(Status::Enabled) }
     pub(crate) fn status(&self) -> &str {
         if let Some(msg) = self.error.as_deref() { return msg; }
         match self.state {
-            Some(Status::Enabled) => "Enabled in SteamVR’s Startup Overlay Apps.",
+            Some(Status::Enabled) => "Starts and exits with SteamVR, even when opened manually.",
             Some(Status::Disabled) => "Listed in SteamVR’s Startup Overlay Apps, currently off.",
             Some(Status::NotInstalled) => "Off. Enable to add Companion to SteamVR’s Startup Overlay Apps.",
             None => "Start SteamVR to manage this setting.",
@@ -57,6 +62,7 @@ impl Control {
         match configure(action) {
             Ok(state) => {
                 self.state = Some(state);
+                self.observed = Some(state == Status::Enabled);
                 self.error = None;
                 interactive.then_some(Ok(if self.enabled() {
                     "Companion will start with SteamVR."

@@ -1,1 +1,1 @@
-Fix startup in the system tray and make the SteamVR welcome intro wait for the headset and dashboard to be ready. No settings reset needed.
+Companion now exits with SteamVR when Start with SteamVR is enabled, even if you opened it manually. With the setting off, Companion stays open.
