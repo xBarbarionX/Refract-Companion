@@ -23,6 +23,22 @@ pub(crate) fn request_access() {
 pub(crate) fn needs_access(detail: &str) -> bool {
     detail.starts_with("Admin no |") && detail.contains("Access denied (5)")
 }
+pub(crate) fn offer_access(detail: &str, status: &str, elevated: bool, readings_ready: bool) -> bool {
+    !elevated && !readings_ready
+        && (needs_access(detail) || status == "Waiting for Windows approval")
+}
+
+#[test]
+fn access_shortcut_only_offers_scoped_permission_when_needed() {
+    let denied = "Admin no | PawnIO started (problem 0) | Access denied (5)";
+    assert!(offer_access(denied, "No CPU readings", false, false));
+    assert!(offer_access("", "Waiting for Windows approval", false, false));
+    assert!(!offer_access(denied, "Connected", false, true));
+    assert!(!offer_access(denied, "Connected", true, false));
+    assert!(!offer_access("Admin no | PawnIO not installed", "No CPU readings", false, false));
+    assert!(!offer_access("Admin no | Access OK", "Checking sensors", false, false));
+}
+
 const EXE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/CompanionSensors.exe"));
 const EMPTY: Pair = (None, None);
 fn parse(line: &str) -> Option<Pair> {

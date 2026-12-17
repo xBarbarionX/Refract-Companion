@@ -1,1 +1,1 @@
-You can now make Start in system tray apply only when SteamVR launches Companion. Manual, Windows and update launches then show the window. Existing preferences are unchanged.
+Enable CPU monitoring directly from Overview when Windows denies reader access. Approve only CompanionSensors for this session; there is no need to restart Companion as administrator or repeat the setup guide.
