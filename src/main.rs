@@ -43,6 +43,7 @@ struct Theme {
     gpu_limit: f64,
     minimise_to_tray: bool,
     start_in_tray: bool,
+    start_in_tray_only_with_steamvr: bool,
     cooldown_secs: u64,
 }
 impl Default for Theme {
@@ -70,10 +71,15 @@ impl Default for Theme {
             gpu_limit: 85.0,
             minimise_to_tray: true,
             start_in_tray: false,
+            start_in_tray_only_with_steamvr: false,
             cooldown_secs: 120,
         }
     }
 }
+fn should_start_in_tray(enabled: bool, steamvr_only: bool, steamvr_launch: bool, tray_ready: bool) -> bool {
+    enabled && tray_ready && (!steamvr_only || steamvr_launch)
+}
+
 impl Theme {
     fn clean(mut self) -> Self {
         self.battery.clean();
@@ -210,7 +216,16 @@ impl App {
         let cpu_limit = theme.cpu_limit;
         let gpu_limit = theme.gpu_limit;
         let desktop = desktop::Desktop::new(ctx);
-        let start_hidden = cfg!(windows) && !cfg!(test) && theme.start_in_tray && desktop.tray_ready();
+        #[cfg(windows)]
+        let steamvr_launch = steamvr_dashboard::launched_by_steamvr();
+        #[cfg(not(windows))]
+        let steamvr_launch = false;
+        let start_hidden = cfg!(windows) && !cfg!(test) && should_start_in_tray(
+            theme.start_in_tray,
+            theme.start_in_tray_only_with_steamvr,
+            steamvr_launch,
+            desktop.tray_ready(),
+        );
         if start_hidden {
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("refract.start-hidden"), true));
         }
@@ -576,6 +591,38 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tray_launch_policy_covers_all_combinations() {
+        for (enabled, only_steamvr, launched_by_vr, ready, expected) in [
+            (true, true, false, true, false),
+            (true, true, true, true, true),
+            (true, false, false, true, true),
+            (true, false, true, true, true),
+            (false, true, true, true, false),
+            (false, true, false, true, false),
+            (false, false, true, true, false),
+            (false, false, false, true, false),
+            (true, true, true, false, false),
+            (true, false, false, false, false),
+        ] {
+            assert_eq!(should_start_in_tray(enabled, only_steamvr, launched_by_vr, ready),
+                       expected, "enabled={enabled} only={only_steamvr} vr={launched_by_vr} ready={ready}");
+        }
+    }
+
+    #[test]
+    fn tray_launch_preference_migrates_and_roundtrips() {
+        let old: Theme = serde_json::from_str(r#"{"start_in_tray":true}"#).unwrap();
+        assert!(old.start_in_tray);
+        assert!(!old.start_in_tray_only_with_steamvr);
+        let new: Theme = serde_json::from_str(
+            r#"{"start_in_tray":false,"start_in_tray_only_with_steamvr":true}"#
+        ).unwrap();
+        let restored: Theme = serde_json::from_str(&serde_json::to_string(&new).unwrap()).unwrap();
+        assert!(!restored.start_in_tray);
+        assert!(restored.start_in_tray_only_with_steamvr);
+    }
+
     #[test]
     fn theme_roundtrip() {
         let t = Theme::default();

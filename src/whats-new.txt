@@ -1,1 +1,1 @@
-Companion now exits with SteamVR when Start with SteamVR is enabled, even if you opened it manually. With the setting off, Companion stays open.
+You can now make Start in system tray apply only when SteamVR launches Companion. Manual, Windows and update launches then show the window. Existing preferences are unchanged.

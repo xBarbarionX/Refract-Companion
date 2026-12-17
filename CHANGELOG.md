@@ -1,3 +1,7 @@
+## 2.2.3
+
+- Under **Desktop → Startup and shutdown → Start in system tray**, enable **Only when SteamVR launches Companion** to keep manual, Windows and update launches visible. Existing preferences and the SteamVR shutdown setting are unchanged.
+
 ## 2.2.2
 
 - When **Start with SteamVR** is enabled, Companion now exits when SteamVR closes, even if you opened Companion yourself or left it in the tray. With that setting off, Companion stays open.

@@ -2346,15 +2346,28 @@ impl App {
             });
             self.vr_startup.inspect_if_due(ctx);
             let mut start_hidden = self.theme.start_in_tray;
+            let mut steamvr_only = self.theme.start_in_tray_only_with_steamvr;
+            let tray_ready = self.desktop.tray_ready();
             row(ui, p, "Start in system tray",
-                "Keep the window hidden when you open Companion. Use the tray icon to restore it.", |ui| {
-                toggle(ui, p, &mut start_hidden, "Start Companion in the system tray", self.desktop.tray_ready());
+                "Start with the window hidden. Use the tray icon to restore it.", |ui| {
+                toggle(ui, p, &mut start_hidden, "Start Companion in the system tray", tray_ready);
             });
-            if start_hidden != self.theme.start_in_tray {
+            ui.indent("tray-launch-scope", |ui| {
+                row(ui, p, "Only when SteamVR launches Companion",
+                    "Opening Companion yourself, starting with Windows, or restarting after an update shows the window.", |ui| {
+                    toggle(ui, p, &mut steamvr_only, "Only start in the tray when SteamVR launches Companion", tray_ready && start_hidden);
+                });
+            });
+            if (start_hidden, steamvr_only) != (self.theme.start_in_tray, self.theme.start_in_tray_only_with_steamvr) {
                 let mut stored = self.saved.clone();
                 stored.start_in_tray = start_hidden;
+                stored.start_in_tray_only_with_steamvr = steamvr_only;
                 match super::save(&stored) {
-                    Ok(()) => { self.theme.start_in_tray = start_hidden; self.saved = stored; }
+                    Ok(()) => {
+                        self.theme.start_in_tray = start_hidden;
+                        self.theme.start_in_tray_only_with_steamvr = steamvr_only;
+                        self.saved = stored;
+                    }
                     Err(e) => self.toast(format!("Could not save startup preference: {e}"), true),
                 }
             }
